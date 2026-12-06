@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Acesso Restrito • Painel GeOOliveira</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex items-center justify-center p-6">
+  <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-2xl space-y-6">
+    <div class="text-center">
+      <a href="/" class="text-2xl font-bold tracking-tight text-white">GeO<span class="text-amber-400">Oliveira</span></a>
+      <h1 class="text-lg font-bold text-white mt-3">Painel Administrativo</h1>
+      <p class="text-xs text-slate-400 mt-1">Área exclusiva do responsável técnico. Digite sua senha de acesso.</p>
+    </div>
+
+    {% if erro %}
+    <div class="bg-red-950/80 border border-red-500 text-red-200 px-4 py-3 rounded-xl text-xs font-medium">
+      {{ erro }}
+    </div>
+    {% endif %}
+
+    {% if ok %}
+    <div class="bg-emerald-950/70 border border-emerald-500 text-emerald-200 px-4 py-3 rounded-xl text-xs font-medium">
+      {{ ok }}
+    </div>
+    {% endif %}
+
+    <form action="/admin/login" method="post" class="space-y-4">
+      <div>
+        <label class="block text-xs text-slate-400 mb-1.5">Senha do Painel</label>
+        <input
+          type="password"
+          name="password"
+          required
+          autofocus
+          placeholder="••••••••••••"
+          class="w-full bg-slate-950 border border-slate-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-amber-400"
+        />
+      </div>
+      <button type="submit" class="w-full bg-amber-400 text-slate-950 font-bold py-3 rounded-xl hover:bg-amber-300 transition">
+        Entrar no Painel
+      </button>
+    </form>
+
+    <div class="text-center">
+      <a href="/" class="text-xs text-slate-400 hover:text-amber-400">&larr; Voltar para o site</a>
+    </div>
+  </div>
+</body>
+</html>

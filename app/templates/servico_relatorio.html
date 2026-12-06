@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{ servico.titulo }} • Relatório e Portfólio GeOOliveira</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col">
+  <header class="sticky top-0 z-40 bg-slate-950/90 backdrop-blur border-b border-slate-800">
+    <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
+      <a href="/" class="flex items-center gap-2.5 text-xl font-bold tracking-tight text-white">
+        <img src="/static/img/logo-geooliveira.png" alt="GeOOliveira" class="h-8 w-auto object-contain" onerror="this.style.display='none'; document.getElementById('fb').style.display='inline';" />
+        <span id="fb" style="display:none;">GeO<span class="text-amber-400">Oliveira</span></span>
+      </a>
+      <nav class="flex items-center gap-5 text-xs sm:text-sm font-medium text-slate-300">
+        <a href="/#servicos" class="hover:text-amber-400 transition">Portfólio</a>
+        <a href="/noticias" class="hover:text-amber-400 transition">Notícias</a>
+        <a href="/geomapas" class="hover:text-amber-400 transition">GEOMapas</a>
+        <a href="/" class="px-3 py-1.5 rounded-lg bg-amber-400 text-slate-950 font-bold hover:bg-amber-300 transition">&larr; Início</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-6xl w-full mx-auto px-6 py-12 space-y-10">
+    <div class="bg-slate-900 border border-slate-800 rounded-2xl p-8">
+      <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Relatório Técnico de Serviços • Portfólio</span>
+      <h1 class="text-3xl md:text-4xl font-extrabold text-white mt-2">{{ servico.titulo }}</h1>
+      <p class="text-slate-300 text-sm md:text-base mt-3 leading-relaxed max-w-4xl">{{ servico.descricao_completa }}</p>
+    </div>
+
+    <section class="space-y-5">
+      <div class="flex items-center justify-between">
+        <h2 class="text-xl font-bold text-white">Registros e Imagens do Relatório ({{ fotos|length }})</h2>
+      </div>
+
+      {% if fotos %}
+      <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        {% for f in fotos %}
+        <article class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden flex flex-col">
+          <div class="h-52 bg-slate-950 overflow-hidden">
+            <img src="{{ f.image_url }}" alt="{{ f.title }}" class="w-full h-full object-cover hover:scale-105 transition duration-500" />
+          </div>
+          <div class="p-5 flex-1 flex flex-col justify-between space-y-2">
+            <div>
+              <h3 class="font-bold text-white text-base">{{ f.title }}</h3>
+              {% if f.caption %}
+              <p class="text-xs text-slate-400 mt-1.5 leading-relaxed whitespace-pre-line">{{ f.caption }}</p>
+              {% endif %}
+            </div>
+            <div class="text-[11px] text-amber-400/80 pt-2 border-t border-slate-800/70">
+              GeOOliveira • Acervo Técnico
+            </div>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-10 text-center text-slate-400 text-sm">
+        As fotos e registros deste relatório serão exibidos aqui assim que forem enviados pelo <b>Painel GeOOliveira</b>.
+      </div>
+      {% endif %}
+    </section>
+  </main>
+
+  <footer class="bg-slate-950 border-t border-slate-800 py-8 text-center text-slate-500 text-xs">
+    © 2026 GeOOliveira Engenharia • www.geooliveira.com.br
+  </footer>
+</body>
+</html>

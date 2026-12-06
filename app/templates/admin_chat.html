@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Painel de Gestão e Atendimento | GeOOliveira</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+  <header class="bg-slate-900 border-b border-slate-800 px-6 py-4 flex flex-wrap gap-4 justify-between items-center">
+    <h1 class="text-lg font-bold text-amber-400">Painel GeOOliveira • Clientes, Fases e Chat</h1>
+    <div class="flex items-center gap-4 text-xs">
+      <button type="button" onclick="toggleSenhaBox()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-amber-300 rounded-lg font-semibold">
+        Alterar Senha do Painel
+      </button>
+      <a href="/" target="_blank" class="text-slate-300 hover:text-amber-400">Abrir site &nearr;</a>
+      <a href="/admin/logout" class="text-red-400 hover:underline font-semibold">Sair</a>
+    </div>
+  </header>
+
+  <div id="box-alterar-senha" class="hidden mx-6 mt-4 bg-slate-900 border border-amber-400/40 rounded-2xl p-5">
+    <div class="flex justify-between items-center mb-3">
+      <h2 class="text-sm font-bold text-amber-400">Alterar Senha de Acesso ao Painel GeOOliveira</h2>
+      <button type="button" onclick="toggleSenhaBox()" class="text-slate-400 hover:text-white text-sm">&times;</button>
+    </div>
+    <form action="/admin/password/change" method="post" class="grid md:grid-cols-4 gap-3 text-sm">
+      <input type="password" name="current_password" required placeholder="Senha atual" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+      <input type="password" name="new_password" required minlength="6" placeholder="Nova senha (mín. 6 dígitos)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+      <input type="password" name="confirm_password" required minlength="6" placeholder="Confirmar nova senha" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+      <button type="submit" class="bg-amber-400 text-slate-950 font-bold rounded-lg px-4 py-2 hover:bg-amber-300">
+        Salvar Nova Senha
+      </button>
+    </form>
+  </div>
+
+  {% if erro %}
+  <div class="mx-6 mt-4 bg-red-950/80 border border-red-500 text-red-200 px-4 py-3 rounded-xl text-sm font-medium">
+    {{ erro }}
+  </div>
+  {% endif %}
+
+  {% if ok %}
+  <div class="mx-6 mt-4 bg-emerald-950/70 border border-emerald-500 text-emerald-200 px-4 py-3 rounded-xl text-sm font-medium">
+    {{ ok }}
+  </div>
+  {% endif %}
+
+  <div class="flex-1 grid lg:grid-cols-3 gap-6 p-6">
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4 overflow-y-auto max-h-[88vh]">
+      <div class="flex items-center justify-between">
+        <h2 id="titulo-form-caso" class="font-bold text-white text-base">1. Cadastrar ou Editar Processo</h2>
+        <button type="button" onclick="limparFormularioCaso()" class="text-xs text-amber-400 hover:underline">+ Novo caso</button>
+      </div>
+
+      <form id="form-caso" action="/admin/cases/save" method="post" class="space-y-3 text-sm">
+        <label class="block text-xs text-slate-400">Código do Processo / Cliente</label>
+        <input id="case_code" type="text" name="case_code" required placeholder="Ex.: GEO-2026-002" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+
+        <label class="block text-xs text-slate-400">Nome do Cliente</label>
+        <input id="client_name" type="text" name="client_name" required placeholder="Ex.: João da Silva" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+
+        <label class="block text-xs text-slate-400">Senha de Acesso do Cliente</label>
+        <input id="password" type="text" name="password" placeholder="Nova senha (deixe vazio ao editar p/ manter)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+
+        <label class="block text-xs text-slate-400">Serviço Contratado</label>
+        <input id="service_title" type="text" name="service_title" required placeholder="Ex.: Projeto Completo" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+
+        <label class="block text-xs text-slate-400">Fase Atual</label>
+        <input id="current_stage" type="text" name="current_stage" required placeholder="Ex.: Revisão de Projeto" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+
+        <label class="block text-xs text-slate-400">% de Conclusão (0 a 100)</label>
+        <input id="progress_pct" type="number" name="progress_pct" min="0" max="100" value="25" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+
+        <label class="block text-xs text-slate-400">Observações / Andamento</label>
+        <textarea id="summary_notes" name="summary_notes" rows="3" placeholder="Detalhes do andamento para o cliente..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"></textarea>
+
+        <button type="submit" class="w-full bg-amber-400 text-slate-950 font-bold py-2.5 rounded-lg hover:bg-amber-300">Salvar Alterações</button>
+      </form>
+
+      <hr class="border-slate-800 my-4" />
+
+      <h3 class="font-bold text-white text-sm">2. Disponibilizar Arquivo Específico</h3>
+      <p class="text-xs text-slate-400">No Google Drive, clique com o botão direito <b>no arquivo</b> &rarr; Compartilhar &rarr; Copiar link (nunca use link de pasta).</p>
+      <form action="/admin/cases/files/add" method="post" class="space-y-3 text-sm">
+        <input id="file_case_code" type="text" name="case_code" required placeholder="Código do cliente (ex.: GEO-2026-001)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        <input type="text" name="file_title" required placeholder="Nome do arquivo (ex.: Planta Baixa v1.pdf)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        <input type="url" name="file_url" required placeholder="https://drive.google.com/file/d/..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        <input type="text" name="stage_label" placeholder="Etapa referente (opcional)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        <button type="submit" class="w-full bg-slate-800 border border-slate-600 text-white font-bold py-2 rounded-lg hover:border-amber-400">Liberar Arquivo</button>
+      </form>
+
+      <script id="cases-json" type="application/json">{{ cases | tojson }}</script>
+
+      <div class="pt-3">
+        <h4 class="text-xs uppercase text-slate-400 font-semibold mb-2">Processos Cadastrados</h4>
+        <div class="space-y-3 text-xs">
+          {% for c in cases %}
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+            <div class="flex justify-between items-start gap-2">
+              <div>
+                <div class="font-bold text-amber-400">{{ c.case_code }} — {{ c.client_name }}</div>
+                <div class="text-slate-300">{{ c.service_title }} • <b>{{ c.current_stage }}</b> ({{ c.progress_pct }}%)</div>
+              </div>
+              <div class="flex gap-1.5">
+                <button
+                  type="button"
+                  onclick="editarCasoPorCodigo('{{ c.case_code }}')"
+                  class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded font-semibold"
+                >
+                  Editar
+                </button>
+                <form action="/admin/cases/delete" method="post" onsubmit="return confirm('Excluir este processo e seus arquivos?')">
+                  <input type="hidden" name="case_code" value="{{ c.case_code }}" />
+                  <button type="submit" class="px-2.5 py-1 bg-red-950/70 hover:bg-red-900 text-red-300 rounded font-semibold">
+                    Excluir
+                  </button>
+                </form>
+              </div>
+            </div>
+
+            <div class="border-t border-slate-800/80 pt-2 space-y-1.5">
+              <div class="text-[11px] text-slate-400 font-semibold">Arquivos deste processo:</div>
+              {% for f in c.files %}
+              <div class="flex items-center justify-between bg-slate-900 px-2.5 py-1.5 rounded">
+                <span class="truncate pr-2 text-slate-200">{{ f.file_title }}</span>
+                <form action="/admin/cases/files/delete" method="post" onsubmit="return confirm('Remover este arquivo do cliente?')">
+                  <input type="hidden" name="file_id" value="{{ f.id }}" />
+                  <button type="submit" class="text-red-400 hover:underline font-semibold">Excluir</button>
+                </form>
+              </div>
+              {% else %}
+              <div class="text-[11px] text-slate-500">Nenhum arquivo vinculado.</div>
+              {% endfor %}
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden grid md:grid-cols-3 min-h-[540px]">
+      <aside class="bg-slate-950/70 border-r border-slate-800 p-4 overflow-y-auto">
+        <h2 class="font-bold text-amber-400 text-sm mb-3">Conversas do Chat</h2>
+        <div id="sessions-list" class="space-y-2">
+          {% for s in sessions %}
+          <div data-session-id="{{ s.session_id }}" class="p-3 rounded-lg bg-slate-800 hover:bg-slate-700 transition flex items-center justify-between gap-2">
+            <button type="button" onclick="openRoom('{{ s.session_id }}', '{{ s.client_name }}')" class="text-left flex-1 min-w-0">
+              <div class="font-semibold text-sm truncate">{{ s.client_name }}</div>
+              <div class="text-xs text-slate-400 truncate">{{ s.last_activity }}</div>
+            </button>
+            <button type="button" onclick="excluirConversa('{{ s.session_id }}')" title="Excluir conversa" class="text-xs text-red-400 hover:underline font-semibold shrink-0">
+              Excluir
+            </button>
+          </div>
+          {% else %}
+          <p id="no-sessions-msg" class="text-xs text-slate-500">Nenhuma conversa iniciada ainda.</p>
+          {% endfor %}
+        </div>
+      </aside>
+
+      <main class="md:col-span-2 flex flex-col">
+        <div id="room-header" class="p-4 bg-slate-950 border-b border-slate-800 font-bold text-sm">Selecione uma conversa à esquerda</div>
+        <div id="admin-messages" class="flex-1 p-5 overflow-y-auto space-y-3"></div>
+        <div class="p-3 bg-slate-950 border-t border-slate-800 flex gap-2">
+          <input id="admin-input" type="text" placeholder="Responder ao cliente..." class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm" onkeypress="if(event.key==='Enter') sendAdminReply()" />
+          <button onclick="sendAdminReply()" class="bg-amber-400 text-slate-950 font-bold px-4 py-2 rounded-lg text-sm">Enviar</button>
+        </div>
+      </main>
+    </section>
+  </div>
+
+  <script>
+    const casosLista = JSON.parse(document.getElementById("cases-json").textContent || "[]");
+
+    function toggleSenhaBox() {
+      document.getElementById("box-alterar-senha").classList.toggle("hidden");
+    }
+
+    function editarCasoPorCodigo(codigo) {
+      const caso = casosLista.find(item => item.case_code === codigo);
+      if (!caso) return;
+
+      document.getElementById("titulo-form-caso").innerText = `1. Editando Processo ${caso.case_code}`;
+      document.getElementById("case_code").value = caso.case_code || "";
+      document.getElementById("file_case_code").value = caso.case_code || "";
+      document.getElementById("client_name").value = caso.client_name || "";
+      document.getElementById("password").value = "";
+      document.getElementById("service_title").value = caso.service_title || "";
+      document.getElementById("current_stage").value = caso.current_stage || "";
+      document.getElementById("progress_pct").value = caso.progress_pct ?? 0;
+      document.getElementById("summary_notes").value = caso.summary_notes || "";
+      document.getElementById("form-caso").scrollIntoView({ behavior: "smooth" });
+    }
+
+    function limparFormularioCaso() {
+      document.getElementById("titulo-form-caso").innerText = "1. Cadastrar ou Editar Processo";
+      document.getElementById("form-caso").reset();
+      document.getElementById("progress_pct").value = 0;
+    }
+
+    let currentWs = null;
+    let currentSessionId = null;
+
+    async function openRoom(sessionId, name) {
+      currentSessionId = sessionId;
+      document.getElementById("room-header").innerText = `Conversando com: ${name}`;
+      if (currentWs) currentWs.close();
+      const res = await fetch(`/api/chat/history/${sessionId}`);
+      const data = await res.json();
+      const box = document.getElementById("admin-messages");
+      box.innerHTML = "";
+      data.messages.forEach(m => appendMsg({ ...m, event: "new_message" }));
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      currentWs = new WebSocket(`${proto}//${location.host}/ws/chat/${sessionId}`);
+      currentWs.onmessage = (e) => handleAdminSocket(JSON.parse(e.data));
+    }
+
+    function handleAdminSocket(payload) {
+      if (payload.event === "message_edited") {
+        const el = document.querySelector(`#admin-messages [data-msg-id="${payload.id}"] .msg-text`);
+        const tag = document.querySelector(`#admin-messages [data-msg-id="${payload.id}"] .msg-edited`);
+        if (el) el.textContent = payload.message;
+        if (tag) tag.textContent = "(editada)";
+        return;
+      }
+      if (payload.event === "message_deleted") {
+        const el = document.querySelector(`#admin-messages [data-msg-id="${payload.id}"]`);
+        if (el) el.remove();
+        return;
+      }
+      if (payload.event === "session_deleted") {
+        document.getElementById("admin-messages").innerHTML = "";
+        return;
+      }
+      appendMsg(payload);
+    }
+
+    function appendMsg(msg) {
+      if (!msg.id) return;
+      if (document.querySelector(`#admin-messages [data-msg-id="${msg.id}"]`)) return;
+
+      const box = document.getElementById("admin-messages");
+      const isAdmin = msg.sender_role === "admin";
+      const div = document.createElement("div");
+      div.setAttribute("data-msg-id", msg.id);
+      div.className = `p-3 rounded-xl max-w-lg text-sm ${isAdmin ? "bg-amber-400 text-slate-950 ml-auto" : "bg-slate-800"}`;
+
+      const link = msg.file_name
+        ? `<a href="${msg.file_drive_url}" download="${msg.file_name}" class="block mt-1 underline font-bold">⬇ Baixar arquivo: ${msg.file_name}</a>`
+        : "";
+
+      const editBtn = !msg.file_name
+        ? `<button type="button" onclick="editarMensagemAdmin(${msg.id})" class="underline hover:opacity-75">Editar</button>`
+        : "";
+
+      const delLabel = msg.file_name ? "Excluir arquivo" : "Excluir mensagem";
+      const actionsHtml = `
+        <div class="flex gap-3 mt-1.5 text-xs font-bold">
+          ${editBtn}
+          <button type="button" onclick="excluirMensagemAdmin(${msg.id}, '${delLabel}')" class="underline hover:opacity-75">${delLabel}</button>
+        </div>
+      `;
+
+      const editedLabel = msg.edited ? "(editada)" : "";
+      div.innerHTML = `
+        <div class="text-xs font-bold opacity-75">${msg.sender_name} <span class="msg-edited">${editedLabel}</span></div>
+        <div class="msg-text">${msg.message}</div>
+        ${link}
+        ${actionsHtml}
+      `;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function editarMensagemAdmin(messageId) {
+      const textEl = document.querySelector(`#admin-messages [data-msg-id="${messageId}"] .msg-text`);
+      const atual = textEl ? textEl.textContent : "";
+      const novoTexto = prompt("Editar mensagem:", atual);
+      if (novoTexto === null || !novoTexto.trim()) return;
+      const res = await fetch(`/api/chat/messages/${messageId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: novoTexto.trim() })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        handleAdminSocket({ event: "message_edited", id: messageId, message: data.message.message, edited: 1 });
+      }
+    }
+
+    async function excluirMensagemAdmin(messageId, label) {
+      if (!confirm(`Deseja realmente ${label.toLowerCase()}?`)) return;
+      const res = await fetch(`/api/chat/messages/${messageId}`, { method: "DELETE" });
+      if (res.ok) {
+        handleAdminSocket({ event: "message_deleted", id: messageId });
+      }
+    }
+
+    async function excluirConversa(sessionId) {
+      if (!confirm("Deseja excluir toda esta conversa e os arquivos enviados nela?")) return;
+      const res = await fetch(`/api/chat/sessions/${sessionId}`, { method: "DELETE" });
+      if (res.ok) {
+        const card = document.querySelector(`[data-session-id="${sessionId}"]`);
+        if (card) card.remove();
+        if (currentSessionId === sessionId) {
+          currentSessionId = null;
+          document.getElementById("room-header").innerText = "Selecione uma conversa à esquerda";
+          document.getElementById("admin-messages").innerHTML = "";
+        }
+      }
+    }
+
+    function sendAdminReply() {
+      const input = document.getElementById("admin-input");
+      if (!input.value.trim() || !currentWs) return;
+      currentWs.send(JSON.stringify({ sender_name: "Eng. Jeilson Oliveira", sender_role: "admin", message: input.value.trim() }));
+      input.value = "";
+    }
+  </script>
+
+  <!-- Gestão de Relatórios por Serviço (Fotos) e Notícias -->
+  <div class="grid lg:grid-cols-2 gap-6 px-6 pb-8">
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <h2 class="font-bold text-amber-400 text-base">3. Fotos do Relatório por Área de Serviço</h2>
+      <form action="/admin/portfolio/photo" method="post" enctype="multipart/form-data" class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Área do Serviço *</label>
+          <select name="service_slug" required class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white">
+            {% for s in servicos_catalogo %}
+            <option value="{{ s.slug }}">{{ s.titulo }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="grid sm:grid-cols-2 gap-3">
+          <input type="text" name="title" required placeholder="Título do registro / foto" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          <input type="file" name="photo" accept="image/*" required class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-300" />
+        </div>
+        <textarea name="caption" rows="2" placeholder="Descrição / observações técnicas do registro..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"></textarea>
+        <button type="submit" class="w-full bg-amber-400 text-slate-950 font-bold py-2 rounded-lg hover:bg-amber-300">Enviar Foto para o Relatório</button>
+      </form>
+
+      <div class="space-y-2 max-h-60 overflow-y-auto pt-2 border-t border-slate-800 text-xs">
+        {% for ph in portfolio_photos %}
+        <div class="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-lg p-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <img src="{{ ph.image_url }}" alt="{{ ph.title }}" class="h-10 w-14 object-cover rounded shrink-0" />
+            <div class="truncate">
+              <div class="font-bold text-white truncate">{{ ph.title }}</div>
+              <div class="text-[11px] text-amber-300 truncate">{{ ph.service_slug }}</div>
+            </div>
+          </div>
+          <form action="/admin/portfolio/photo/delete" method="post" onsubmit="return confirm('Excluir esta foto do relatório?')">
+            <input type="hidden" name="photo_id" value="{{ ph.id }}" />
+            <button type="submit" class="text-red-400 hover:underline font-semibold">Excluir</button>
+          </form>
+        </div>
+        {% else %}
+        <div class="text-slate-500">Nenhuma foto de relatório enviada ainda.</div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <h2 class="font-bold text-amber-400 text-base">4. Publicar Notícia no Site</h2>
+      <form action="/admin/news/add" method="post" enctype="multipart/form-data" class="space-y-3 text-xs">
+        <input type="text" name="title" required placeholder="Título da notícia" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        <div class="grid sm:grid-cols-2 gap-3">
+          <input type="text" name="summary" placeholder="Resumo curto (opcional)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          <input type="file" name="image" accept="image/*" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-300" />
+        </div>
+        <textarea name="content" rows="3" required placeholder="Texto completo da notícia..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"></textarea>
+        <button type="submit" class="w-full bg-amber-400 text-slate-950 font-bold py-2 rounded-lg hover:bg-amber-300">Publicar Notícia</button>
+      </form>
+
+      <div class="space-y-2 max-h-60 overflow-y-auto pt-2 border-t border-slate-800 text-xs">
+        {% for np in news_posts %}
+        <div class="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-lg p-2.5">
+          <div class="min-w-0">
+            <div class="font-bold text-white truncate">{{ np.title }}</div>
+            <div class="text-[11px] text-slate-400 truncate">{{ np.published_at }}</div>
+          </div>
+          <form action="/admin/news/delete" method="post" onsubmit="return confirm('Excluir esta notícia?')">
+            <input type="hidden" name="post_id" value="{{ np.id }}" />
+            <button type="submit" class="text-red-400 hover:underline font-semibold">Excluir</button>
+          </form>
+        </div>
+        {% else %}
+        <div class="text-slate-500">Nenhuma notícia cadastrada ainda.</div>
+        {% endfor %}
+      </div>
+    </section>
+  </div>
+
+  <!-- Gestão de Links das Redes Sociais -->
+  <div class="px-6 pb-8">
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="font-bold text-amber-400 text-base">5. Links das Redes Sociais do Site</h2>
+        <span class="text-[11px] text-slate-400">Deixe em branco qualquer rede que não desejar exibir no site</span>
+      </div>
+      <form action="/admin/social-links" method="post" class="grid md:grid-cols-5 gap-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Instagram (URL completa)</label>
+          <input type="url" name="instagram" value="{{ social.instagram if social else '' }}" placeholder="https://instagram.com/..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">LinkedIn (URL completa)</label>
+          <input type="url" name="linkedin" value="{{ social.linkedin if social else '' }}" placeholder="https://linkedin.com/in/..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">YouTube (URL completa)</label>
+          <input type="url" name="youtube" value="{{ social.youtube if social else '' }}" placeholder="https://youtube.com/@..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">TikTok (URL completa)</label>
+          <input type="url" name="tiktok" value="{{ social.tiktok if social else '' }}" placeholder="https://tiktok.com/@..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">WhatsApp Principal (Link)</label>
+          <input type="url" name="whatsapp_url" value="{{ social.whatsapp_url if social else 'https://wa.me/5561995586640' }}" placeholder="https://wa.me/5561995586640" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div class="md:col-span-5 flex justify-end">
+          <button type="submit" class="px-5 py-2 bg-amber-400 text-slate-950 font-bold rounded-lg hover:bg-amber-300">Salvar Links das Redes Sociais</button>
+        </div>
+      </form>
+    </section>
+  </div>
+
+
+
+
+
+
+
+<div id="painel-ficha-contrato-geooliveira" class="max-w-7xl mx-auto px-6 pb-10">
+  <section class="bg-slate-900 border-2 border-amber-500/40 rounded-2xl p-6 space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+      <div>
+        <h2 class="font-bold text-amber-400 text-lg">Ficha Completa do Cliente e Gerador de Contrato (PDF)</h2>
+        <p class="text-xs text-slate-400">
+          Contratada: <b>Imhotep Projetos e Construções</b> (CNPJ 41.705.487/0001-95) • Resp. Técnico: <b>Jeilson Oliveira dos Santos</b> (CPF 963.419.395-15 • CREA 27922/D-DF)
+        </p>
+      </div>
+      <a href="/admin/logout" class="px-3 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900 border border-red-700/60 text-red-200 text-xs font-bold">
+        Sair / Bloquear Painel
+      </a>
+    </div>
+
+    <form id="form-case-contrato" action="/admin/cases/save-and-contract" method="post" class="grid md:grid-cols-2 gap-4 text-xs bg-slate-950/80 p-4 rounded-xl border border-slate-800">
+      <div class="space-y-2.5">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Dados do Processo e do Cliente</div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="c-code" type="text" name="case_code" required placeholder="Código (ex.: GEO-2026-001)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          <input id="c-pass" type="text" name="access_password" required placeholder="Senha de consulta do cliente" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+
+        <div id="refazer-senha-cliente-box" class="bg-slate-900/80 border border-slate-800 rounded-lg p-2.5 space-y-1.5">
+          <div class="flex items-center justify-between gap-2 text-[11px]">
+            <span class="text-slate-400">Senha de consulta (só preencha ao criar ou refazer se o cliente esquecer):</span>
+            <button type="button" onclick="mostrarSenhaAtualCliente()" class="text-amber-300 hover:underline font-semibold">Ver senha atual</button>
+          </div>
+          <div id="senha-atual-exibicao" class="hidden text-[11px] text-emerald-300 font-mono"></div>
+        </div>
+        
+        </div>
+        <input id="c-client" type="text" name="client_name" required placeholder="Nome completo ou Razão Social do cliente *" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="c-doc" type="text" name="client_doc" placeholder="CPF / CNPJ do cliente" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          <input id="c-rg" type="text" name="client_rg" placeholder="RG / Inscrição Estadual" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="c-phone" type="text" name="client_phone" placeholder="Telefone / WhatsApp" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          <input id="c-email" type="email" name="client_email" placeholder="E-mail do cliente" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <input id="c-addr" type="text" name="client_address" placeholder="Endereço completo do cliente" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+      </div>
+
+      <div class="space-y-2.5">
+        <div class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Serviço, Local, Prazos e Pagamento</div>
+        <input id="c-service" type="text" name="service_title" required placeholder="Serviço (Execução de Obra, Projeto, Laudo, Avaliação, Perícia) *" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        <input id="c-prop-addr" type="text" name="property_address" placeholder="Endereço do imóvel / obra / terreno" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="c-prop-reg" type="text" name="property_reg" placeholder="Matrícula / Inscrição / Ref." class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          <input id="c-deadline" type="text" name="execution_deadline" placeholder="Prazo de execução (ex.: 45 dias)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="c-start" type="text" name="start_date" placeholder="Data de início (ex.: 06/12/2026)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          <input id="c-city" type="text" name="contract_city" value="Brasília - DF" placeholder="Cidade / Foro do contrato" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="c-value" type="text" name="contract_value" placeholder="Valor do contrato (ex.: R$ 18.500,00)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+          <input id="c-payment" type="text" name="payment_terms" placeholder="Condições de pagamento" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+      </div>
+
+      <div class="md:col-span-2 grid md:grid-cols-2 gap-3 pt-1">
+        <textarea id="c-scope" name="scope_details" rows="2" placeholder="Escopo detalhado do serviço contratado..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"></textarea>
+        <textarea id="c-clauses" name="extra_clauses" rows="2" placeholder="Cláusulas ou condições específicas adicionais (opcional)..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white"></textarea>
+      </div>
+
+      <div class="md:col-span-2 grid md:grid-cols-4 gap-2 items-center">
+        <input id="c-stage" type="text" name="current_stage" value="Em andamento" placeholder="Etapa atual" class="md:col-span-2 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        <input id="c-pct" type="number" min="0" max="100" name="progress_pct" value="10" placeholder="%" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        <input id="c-notes" type="text" name="summary_notes" placeholder="Observações resumidas" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+      </div>
+
+      <div class="md:col-span-2 flex flex-wrap gap-3 justify-end pt-2">
+        <button type="submit" name="action_mode" value="save_only" class="px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-bold">
+          Salvar Ficha
+        </button>
+        <button type="submit" name="action_mode" value="generate_pdf" class="px-5 py-2.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold shadow">
+          Gerar Contrato (PDF)
+        </button>
+      </div>
+    </form>
+
+    <div class="grid md:grid-cols-2 gap-3">
+      {% for c in cases %}
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 text-xs space-y-2">
+        <div class="flex justify-between items-start gap-2">
+          <div>
+            <span class="font-bold text-amber-400">{{ c.case_code }}</span> • <span class="text-white font-semibold">{{ c.client_name }}</span>
+            <div class="text-slate-400">{{ c.service_title }} — <b>{{ c.current_stage }}</b> ({{ c.progress_pct }}%)</div>
+            {% if c.client_doc or c.contract_value %}
+            <div class="text-[11px] text-slate-500 mt-0.5">{{ c.client_doc }} {% if c.contract_value %}• {{ c.contract_value }}{% endif %}</div>
+            {% endif %}
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" data-case-code="{{ c.case_code }}" onclick="carregarCasoPorCodigo(this.dataset.caseCode)" class="text-amber-300 hover:underline font-semibold">Carregar</button>
+            <form action="/admin/cases/delete" method="post" onsubmit="return confirm('Excluir este registro?')">
+              <input type="hidden" name="case_id" value="{{ c.id }}" />
+              <button type="submit" class="text-red-400 hover:underline font-semibold">Excluir</button>
+            </form>
+          </div>
+        </div>
+        <div class="pt-1 flex flex-wrap gap-2 items-center">
+          {% if c.contract_pdf_url %}
+          <a href="{{ c.contract_pdf_url }}" download class="inline-block px-3 py-1 rounded bg-emerald-950 border border-emerald-700 text-emerald-300 font-bold hover:bg-emerald-900">
+            ⬇ Baixar Contrato PDF
+          </a>
+          <span class="text-[11px] text-slate-400">Disponível na Área do Cliente</span>
+          {% else %}
+          <span class="text-[11px] text-slate-500">Contrato PDF ainda não gerado</span>
+          {% endif %}
+        </div>
+      </div>
+      {% else %}
+      <p class="text-xs text-slate-500">Nenhum cliente/processo cadastrado ainda.</p>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+
+
+
+<script id="dados-cases-json" type="application/json">{{ cases | tojson }}</script>
+<script>
+  function _obterListaCases() {
+    const el = document.getElementById("dados-cases-json");
+    if (!el) return [];
+    try {
+      return JSON.parse(el.textContent || "[]");
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function preencherFichaEdicao(c) {
+    if (!c) return;
+    const setVal = (id, val) => {
+      const el = document.getElementById(id);
+      if (el) el.value = (val === undefined || val === null) ? "" : String(val);
+    };
+    setVal("c-code", c.case_code || "");
+    // Deixa o campo de senha vazio ao carregar para não precisar lembrar/recolocar na edição normal
+    setVal("c-pass", "");
+    const boxSenha = document.getElementById("senha-atual-exibicao");
+    if (boxSenha) {
+      boxSenha.classList.add("hidden");
+      boxSenha.textContent = c.current_password_saved
+        ? ("Senha cadastrada para este cliente: " + c.current_password_saved)
+        : "Nenhuma senha registrada ainda.";
+    }
+    setVal("c-client", c.client_name || "");
+    setVal("c-doc", c.client_doc || "");
+    setVal("c-rg", c.client_rg || "");
+    setVal("c-phone", c.client_phone || "");
+    setVal("c-email", c.client_email || "");
+    setVal("c-addr", c.client_address || "");
+    setVal("c-service", c.service_title || "");
+    setVal("c-prop-addr", c.property_address || "");
+    setVal("c-prop-reg", c.property_reg || "");
+    setVal("c-deadline", c.execution_deadline || "");
+    setVal("c-start", c.start_date || "");
+    setVal("c-city", c.contract_city || "Brasília - DF");
+    setVal("c-scope", c.scope_details || "");
+    setVal("c-value", c.contract_value || "");
+    setVal("c-payment", c.payment_terms || "");
+    setVal("c-stage", c.current_stage || "Em andamento");
+    setVal("c-pct", c.progress_pct ?? 10);
+    setVal("c-notes", c.summary_notes || "");
+    setVal("c-clauses", c.extra_clauses || "");
+
+    const form = document.getElementById("form-case-contrato");
+    if (form) form.scrollIntoView({ behavior: "smooth" });
+  }
+
+  function carregarCasoPorCodigo(codigo) {
+    const lista = _obterListaCases();
+    const encontrado = lista.find(item => String(item.case_code) === String(codigo));
+    if (encontrado) {
+      preencherFichaEdicao(encontrado);
+    }
+  }
+
+  function mostrarSenhaAtualCliente() {
+    const boxSenha = document.getElementById("senha-atual-exibicao");
+    if (!boxSenha) return;
+    const cod = (document.getElementById("c-code")?.value || "").trim();
+    if (!boxSenha.textContent && cod) {
+      const lista = _obterListaCases();
+      const encontrado = lista.find(item => String(item.case_code) === cod);
+      if (encontrado) {
+        boxSenha.textContent = encontrado.current_password_saved
+          ? ("Senha cadastrada para este cliente: " + encontrado.current_password_saved)
+          : "Nenhuma senha registrada ainda.";
+      }
+    }
+    boxSenha.classList.toggle("hidden");
+  }
+</script>
+
+</body>
+
+
+</html>

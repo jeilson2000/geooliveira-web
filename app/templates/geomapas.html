@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GEOMapas • Portal Territorial GeOOliveira</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+  <style>
+    html, body { height: 100%; margin: 0; overflow: hidden; }
+    #map { height: calc(100vh - 58px); width: 100%; background: #020617; }
+    .leaflet-container { font-family: inherit; }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+      background: #0f172a; color: #f8fafc; border: 1px solid #334155;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 flex flex-col">
+
+  <header class="h-[58px] bg-slate-950 border-b border-slate-800 px-4 flex items-center justify-between gap-3 z-30">
+    <div class="flex items-center gap-3">
+      <a href="/" class="flex items-center gap-2.5 text-xl font-extrabold tracking-tight text-white">
+        <img
+          src="/static/img/logo-geooliveira.png"
+          alt="GeOOliveira"
+          class="h-8 w-auto max-h-8 object-contain"
+          onerror="this.style.display='none'; document.getElementById('brand-fallback').style.display='inline';"
+        />
+        <span id="brand-fallback" style="display:none;">GeO<span class="text-amber-400">Mapas</span></span>
+      </a>
+      <span class="hidden sm:inline-block text-[11px] px-2 py-0.5 rounded bg-amber-400/10 text-amber-400 border border-amber-400/30 font-semibold">
+        GEOMapas • Inteligência Territorial
+      </span>
+    </div>
+
+    <div class="flex items-center gap-2.5 flex-wrap">
+      <label class="text-xs text-slate-400 hidden md:inline">Município:</label>
+      <select id="city-select" onchange="selecionarCidade(this.value)" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs md:text-sm font-semibold text-white focus:outline-none focus:border-amber-400">
+        {% for c in cities %}
+        <option value="{{ c.ibge_code }}">{{ c.name }} - {{ c.uf }}</option>
+        {% endfor %}
+      </select>
+
+      <select id="basemap-select" onchange="trocarMapaBase(this.value)" class="bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-amber-400">
+        <option value="satelite">Satélite (Zoom Máximo)</option>
+        <option value="ruas">Mapa Viário / Ruas</option>
+        <option value="escuro">Mapa Técnico Escuro</option>
+      </select>
+
+      {% if is_admin %}
+      <button type="button" onclick="abrirModalNovoTerrenoPorCoordenadas()" class="px-3 py-1.5 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg text-xs font-bold">
+        + Área por Coordenadas
+      </button>
+      <button type="button" onclick="abrirModalCidade()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs text-amber-300 font-semibold">
+        + Município
+      </button>
+      <span class="hidden lg:inline-block px-2.5 py-1 rounded bg-emerald-950 border border-emerald-600 text-emerald-300 text-[11px] font-bold">
+        Modo Engenheiro Ativo
+      </span>
+      {% else %}
+      <a href="/admin/login" class="px-2.5 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-300 hover:text-amber-400">
+        Acesso Técnico
+      </a>
+      {% endif %}
+
+      <a href="/" class="px-3 py-1.5 bg-slate-800 border border-slate-700 text-white rounded-lg text-xs font-semibold hover:border-amber-400 transition">
+        &larr; Site GeOOliveira
+      </a>
+    </div>
+  </header>
+
+  <div class="relative flex-1 flex overflow-hidden">
+
+    <aside id="sidebar-layers" class="w-80 max-w-[86vw] bg-slate-900/95 backdrop-blur border-r border-slate-800 flex flex-col z-20 overflow-y-auto">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-sm font-bold text-amber-400 uppercase tracking-wider">Camadas do Mapa</h2>
+          <p id="city-subtitle" class="text-[11px] text-slate-400 mt-0.5">Carregando limite municipal...</p>
+        </div>
+        {% if is_admin %}
+        <button type="button" onclick="toggleBoxNovaCamada()" class="px-2.5 py-1 bg-amber-400 text-slate-950 rounded text-xs font-bold hover:bg-amber-300">
+          + Camada
+        </button>
+        {% endif %}
+      </div>
+
+      {% if is_admin %}
+      <div id="box-nova-camada" class="hidden p-4 bg-slate-950 border-b border-slate-800 space-y-2.5 text-xs">
+        <div class="font-bold text-amber-300">Nova Camada Temática</div>
+        <input id="new-layer-name" type="text" placeholder="Ex.: Lotes Quadra 05 / Zoneamento" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+        <div class="flex items-center gap-2">
+          <label class="text-slate-400">Cor:</label>
+          <input id="new-layer-color" type="color" value="#fbbf24" class="h-7 w-12 bg-slate-900 border border-slate-700 rounded" />
+          <label class="flex items-center gap-1.5 ml-auto text-slate-300">
+            <input id="new-layer-public" type="checkbox" checked /> Pública
+          </label>
+        </div>
+        <input id="new-layer-desc" type="text" placeholder="Descrição breve (opcional)" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+        <button type="button" onclick="criarCamada()" class="w-full bg-amber-400 text-slate-950 font-bold py-1.5 rounded hover:bg-amber-300">
+          Salvar Camada
+        </button>
+      </div>
+      {% endif %}
+
+      <div class="p-4 space-y-2.5 border-b border-slate-800">
+        <label class="flex items-center gap-2.5 text-xs bg-slate-950 border border-slate-800 p-2.5 rounded-lg cursor-pointer">
+          <input id="toggle-boundary" type="checkbox" checked onchange="alternarLimiteMunicipal(this.checked)" class="accent-amber-400" />
+          <span class="w-3 h-3 rounded-sm border-2 border-amber-400 inline-block"></span>
+          <span class="font-semibold text-slate-200">Limite Oficial do Município</span>
+        </label>
+
+        <div id="layers-list" class="space-y-2"></div>
+      </div>
+
+      <div class="p-4 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Áreas na Cidade (<span id="parcel-count">0</span>)</h3>
+          {% if is_admin %}
+          <span class="text-[10px] text-amber-400">Desenhe ⬠ ou use vértices</span>
+          {% endif %}
+        </div>
+        <input id="search-parcel" type="text" oninput="filtrarListaTerrenos()" placeholder="Buscar área, código, rua ou ref..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400" />
+        <div id="parcels-list" class="space-y-2 max-h-[38vh] overflow-y-auto pr-1"></div>
+      </div>
+    </aside>
+
+    <div class="flex-1 relative">
+      <div id="map"></div>
+      <div id="coords-bar" class="absolute bottom-3 left-3 z-[400] bg-slate-950/90 border border-slate-800 px-3 py-1 rounded-lg text-[11px] text-slate-300 font-mono">
+        Lat: -- | Lng: -- • Zoom: --
+      </div>
+    </div>
+
+    <!-- Janela / Ficha Lateral Completa da Área ao Clicar -->
+    <aside id="parcel-drawer" class="hidden w-96 max-w-[92vw] bg-slate-900/95 backdrop-blur border-l border-slate-800 flex flex-col z-20 overflow-y-auto">
+      <div class="p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <span id="drawer-code" class="text-xs font-bold text-amber-400">AREA-001</span>
+          <h3 id="drawer-title" class="text-base font-bold text-white">Informações da Área</h3>
+        </div>
+        <button onclick="fecharFichaTerreno()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <div id="drawer-content" class="p-4 space-y-4 text-xs"></div>
+    </aside>
+  </div>
+
+  {% if is_admin %}
+  <!-- Modal Principal: Cadastro / Edição de Área (Desenho ou Tabela de Vértices) -->
+  <div id="modal-parcel" class="hidden fixed inset-0 z-[1000] bg-black/75 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 id="modal-parcel-title" class="text-base font-bold text-amber-400">Cadastrar Área na Camada</h3>
+        <button onclick="fecharModalTerreno()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+
+      <input type="hidden" id="p-id" />
+      <div class="grid md:grid-cols-4 gap-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Camada *</label>
+          <select id="p-layer" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white"></select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Código / Referência *</label>
+          <input id="p-code" type="text" placeholder="Ex.: AREA-01" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-slate-400 mb-1">Nome / Identificação da Área *</label>
+          <input id="p-title" type="text" placeholder="Ex.: Terreno / Implantação Rua Central" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div class="md:col-span-4">
+          <label class="block text-slate-400 mb-1">Proprietário / Matrícula / Processo</label>
+          <input id="p-owner" type="text" placeholder="Ex.: Matrícula 12345 / Cliente ou Processo" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+      </div>
+
+      <!-- Tabela de Vértices Estilo Sysaga -->
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="font-bold text-amber-400">Vértices / Coordenadas da Área</div>
+            <div class="text-[11px] text-slate-400">Adicione ou edite cada vértice em Graus/Minutos/Segundos (ou decimal), base e altura. Ao adicionar 3+ vértices, a área aparece no mapa.</div>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="adicionarVerticeRapido()" class="px-3 py-1.5 bg-amber-400 text-slate-950 rounded-lg font-bold hover:bg-amber-300">
+              + Adicionar Vértice
+            </button>
+            <button type="button" onclick="limparTodosVertices()" class="px-3 py-1.5 bg-slate-800 text-slate-300 rounded-lg font-semibold hover:bg-slate-700">
+              Limpar Vértices
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400 text-[11px]">
+                <th class="py-2 px-2">Referência</th>
+                <th class="py-2 px-2">Latitude</th>
+                <th class="py-2 px-2">Longitude</th>
+                <th class="py-2 px-2">Base (m)</th>
+                <th class="py-2 px-2">Altura (m)</th>
+                <th class="py-2 px-2">Topo (m)</th>
+                <th class="py-2 px-2 text-center">Editar</th>
+                <th class="py-2 px-2 text-center">Apagar</th>
+              </tr>
+            </thead>
+            <tbody id="vertices-tbody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5 text-xs">
+        <div class="font-bold text-amber-400">Dimensões do Terreno</div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+          <div>
+            <label class="block text-slate-400 mb-1">Área (m²)</label>
+            <input id="p-area" type="text" placeholder="Ex.: 450,00 m²" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Perímetro (m)</label>
+            <input id="p-perim" type="text" placeholder="Ex.: 90,00 m" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Testada / Frente</label>
+            <input id="p-front-dim" type="text" placeholder="Ex.: 15,00 m" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Profundidade</label>
+            <input id="p-depth-dim" type="text" placeholder="Ex.: 30,00 m" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5 text-xs">
+        <div class="font-bold text-amber-400">Confrontações / Limites / Ruas que Fazem Extrema</div>
+        <div class="grid md:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-slate-400 mb-1">Frente</label>
+            <input id="p-est-frente" type="text" placeholder="Ex.: Rua / Avenida confrontante" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Fundo</label>
+            <input id="p-est-fundo" type="text" placeholder="Ex.: Terreno / Lote / Rua ao fundo" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Lateral Direita</label>
+            <input id="p-est-direita" type="text" placeholder="Ex.: Lote / Rua à direita" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Lateral Esquerda</label>
+            <input id="p-est-esquerda" type="text" placeholder="Ex.: Lote / Rua à esquerda" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5 text-xs">
+        <div class="font-bold text-amber-400">Descrição / Observações Gerais da Área</div>
+        <textarea id="p-description" rows="2" placeholder="Descreva características da área, implantação, acesso, restrições..." class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5"></textarea>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-amber-400">Informações Complementares (Campos Futuros)</span>
+          <button type="button" onclick="adicionarLinhaCampoExtra()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded font-semibold">
+            + Adicionar Campo
+          </button>
+        </div>
+        <div id="extra-fields-container" class="space-y-2"></div>
+      </div>
+
+      <div class="flex justify-end gap-3 pt-2">
+        <button type="button" onclick="fecharModalTerreno()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-semibold">Cancelar</button>
+        <button type="button" onclick="salvarTerreno()" class="px-5 py-2 bg-amber-400 text-slate-950 rounded-lg text-xs font-bold hover:bg-amber-300">Salvar Área no Mapa</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Coordenadas do Vértice (Estilo Sysaga: Graus, Minutos, Segundos + Base + Altura + Topo + Obs) -->
+  <div id="modal-vertice" class="hidden fixed inset-0 z-[1100] bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl p-6 space-y-4 shadow-2xl text-xs">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h4 id="modal-vertice-title" class="text-base font-bold text-sky-400">Coordenadas do Vértice</h4>
+        <button type="button" onclick="limparModalVertice()" class="px-3 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded text-xs">Limpar dados do Vértice</button>
+      </div>
+
+      <div class="space-y-2">
+        <div class="font-semibold text-slate-200">Latitude</div>
+        <div class="grid grid-cols-4 gap-2">
+          <input id="v-lat-deg" type="number" step="1" placeholder="Graus" oninput="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+          <input id="v-lat-min" type="number" step="1" min="0" max="59" placeholder="Minutos" oninput="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+          <input id="v-lat-sec" type="number" step="any" min="0" max="59.9999" placeholder="0,00 Seg." oninput="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+          <select id="v-lat-dir" onchange="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white">
+            <option value="S">S (Sul)</option>
+            <option value="N">N (Norte)</option>
+          </select>
+        </div>
+        <div class="text-[11px] text-slate-400">Ou decimal direto: <input id="v-lat-dec" type="number" step="any" placeholder="-12.416944" oninput="sincronizarGMSDoDecimal('lat')" class="ml-1 w-36 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white" /></div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="font-semibold text-slate-200">Longitude</div>
+        <div class="grid grid-cols-4 gap-2">
+          <input id="v-lng-deg" type="number" step="1" placeholder="Graus" oninput="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+          <input id="v-lng-min" type="number" step="1" min="0" max="59" placeholder="Minutos" oninput="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+          <input id="v-lng-sec" type="number" step="any" min="0" max="59.9999" placeholder="0,00 Seg." oninput="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+          <select id="v-lng-dir" onchange="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white">
+            <option value="W">W (Oeste)</option>
+            <option value="E">E (Leste)</option>
+          </select>
+        </div>
+        <div class="text-[11px] text-slate-400">Ou decimal direto: <input id="v-lng-dec" type="number" step="any" placeholder="-41.771944" oninput="sincronizarGMSDoDecimal('lng')" class="ml-1 w-36 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white" /></div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label class="block text-slate-300 mb-1">Altitude da base (m)</label>
+          <input id="v-base" type="number" step="any" value="0" oninput="calcularTopoVertice()" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">Altura (m)</label>
+          <input id="v-height" type="number" step="any" value="0" oninput="calcularTopoVertice()" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">Altitude do topo (m)</label>
+          <input id="v-top" type="text" readonly class="w-full bg-slate-800 border border-slate-700 rounded px-2.5 py-2 text-amber-300 font-bold" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-slate-300 mb-1">Observações do Vértice</label>
+        <input id="v-obs" type="text" placeholder="Ex.: Marco de concreto na esquina da rua" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="fecharModalVertice()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg font-semibold">Fechar</button>
+        <button type="button" onclick="confirmarVerticeModal()" class="px-5 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 rounded-lg font-bold">Salvar Vértice</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Adicionar Novo Município -->
+  <div id="modal-city" class="hidden fixed inset-0 z-[1000] bg-black/75 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 space-y-4">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+        <h3 class="font-bold text-amber-400 text-sm">Adicionar Novo Município (Malha IBGE)</h3>
+        <button onclick="document.getElementById('modal-city').classList.add('hidden')" class="text-slate-400 hover:text-white">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <input id="c-ibge" type="text" placeholder="Código IBGE 7 dígitos (ex.: 2927408)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        <input id="c-name" type="text" placeholder="Nome do Município" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        <input id="c-uf" type="text" maxlength="2" placeholder="UF (ex.: BA)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 uppercase" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="c-lat" type="number" step="any" placeholder="Latitude centro (ex.: -12.97)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+          <input id="c-lng" type="number" step="any" placeholder="Longitude centro (ex.: -38.50)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        </div>
+        <button type="button" onclick="salvarNovaCidade()" class="w-full bg-amber-400 text-slate-950 font-bold py-2 rounded-lg">Cadastrar Município</button>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <script id="cities-data" type="application/json">{{ cities | tojson }}</script>
+  <script>
+    const IS_ADMIN = {{ "true" if is_admin else "false" }};
+    const CITIES = JSON.parse(document.getElementById("cities-data").textContent || "[]");
+
+    const map = L.map("map", { zoomControl: true, minZoom: 4, maxZoom: 22 }).setView([-15.793889, -47.882778], 10);
+
+    const baseLayers = {
+      satelite: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        attribution: "Esri World Imagery • GeOOliveira GEOMapas", maxNativeZoom: 17, maxZoom: 22
+      }),
+      ruas: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "OpenStreetMap • GeOOliveira GEOMapas", maxNativeZoom: 19, maxZoom: 22
+      }),
+      escuro: L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+        attribution: "CARTO Dark • GeOOliveira GEOMapas", maxNativeZoom: 19, maxZoom: 22
+      })
+    };
+    baseLayers.satelite.addTo(map);
+
+    function atualizarBarraCoords(latlng) {
+      document.getElementById("coords-bar").textContent =
+        `Lat: ${latlng.lat.toFixed(6)} | Lng: ${latlng.lng.toFixed(6)} • Zoom: ${map.getZoom()}`;
+    }
+    map.on("mousemove", (e) => atualizarBarraCoords(e.latlng));
+    map.on("zoomend", () => atualizarBarraCoords(map.getCenter()));
+
+    function trocarMapaBase(tipo) {
+      Object.values(baseLayers).forEach(l => map.removeLayer(l));
+      (baseLayers[tipo] || baseLayers.satelite).addTo(map);
+    }
+
+    let currentCityCode = null;
+    let boundaryLayer = null;
+    let maskLayer = null;
+    let currentLayers = [];
+    let currentParcels = [];
+    let layerGroups = {};
+    let pendingGeometry = null;
+    let verticesList = [];
+    let editingVertexIndex = null;
+
+    const drawnItems = new L.FeatureGroup();
+    map.addLayer(drawnItems);
+
+    if (IS_ADMIN) {
+      const drawControl = new L.Control.Draw({
+        position: "topright",
+        draw: {
+          polyline: false, circle: false, marker: false, circlemarker: false,
+          polygon: { shapeOptions: { color: "#fbbf24", weight: 2 } },
+          rectangle: { shapeOptions: { color: "#fbbf24", weight: 2 } }
+        },
+        edit: { featureGroup: drawnItems, edit: false, remove: false }
+      });
+      map.addControl(drawControl);
+
+      map.on(L.Draw.Event.CREATED, (e) => {
+        drawnItems.clearLayers();
+        drawnItems.addLayer(e.layer);
+        const geo = e.layer.toGeoJSON().geometry;
+        const calc = calcularAreaEPerimetro(e.layer);
+        const coords = (geo.coordinates && geo.coordinates[0]) ? geo.coordinates[0].slice(0, -1) : [];
+        verticesList = coords.map((pt, idx) => ({
+          ref: idx + 1,
+          lat: pt[1],
+          lng: pt[0],
+          base: 0,
+          height: 0,
+          top: 0,
+          obs: ""
+        }));
+        abrirModalNovoTerreno(geo, calc.areaM2, calc.perimM);
+      });
+    }
+
+    function calcularAreaEPerimetro(layer) {
+      try {
+        const latlngs = layer.getLatLngs()[0];
+        const area = L.GeometryUtil ? L.GeometryUtil.geodesicArea(latlngs) : 0;
+        let perim = 0;
+        for (let i = 0; i < latlngs.length; i++) {
+          const next = latlngs[(i + 1) % latlngs.length];
+          perim += latlngs[i].distanceTo(next);
+        }
+        return {
+          areaM2: area ? `${area.toFixed(2).replace(".", ",")} m²` : "",
+          perimM: perim ? `${perim.toFixed(2).replace(".", ",")} m` : ""
+        };
+      } catch {
+        return { areaM2: "", perimM: "" };
+      }
+    }
+
+    function construirMascaraExterna(geojson) {
+      const worldRing = [[-180, -90], [180, -90], [180, 90], [-180, 90], [-180, -90]];
+      const holes = [];
+      const features = geojson.type === "FeatureCollection" ? geojson.features : [geojson];
+      features.forEach(feat => {
+        const geom = feat.geometry || feat;
+        if (geom.type === "Polygon") holes.push(geom.coordinates[0]);
+        else if (geom.type === "MultiPolygon") geom.coordinates.forEach(poly => holes.push(poly[0]));
+      });
+      return { type: "Feature", geometry: { type: "Polygon", coordinates: [worldRing, ...holes] } };
+    }
+
+    function alternarLimiteMunicipal(visivel) {
+      if (boundaryLayer) visivel ? boundaryLayer.addTo(map) : map.removeLayer(boundaryLayer);
+      if (maskLayer) visivel ? maskLayer.addTo(map) : map.removeLayer(maskLayer);
+    }
+
+    async function selecionarCidade(ibgeCode) {
+      currentCityCode = ibgeCode;
+      const city = CITIES.find(c => c.ibge_code === ibgeCode);
+      document.getElementById("city-subtitle").textContent = "Carregando limite oficial IBGE...";
+      if (city) map.setView([city.center_lat, city.center_lng], city.default_zoom || 11);
+
+      try {
+        const bRes = await fetch(`/api/geomapas/boundary/${ibgeCode}`);
+        const bData = await bRes.json();
+        if (boundaryLayer) map.removeLayer(boundaryLayer);
+        if (maskLayer) map.removeLayer(maskLayer);
+
+        maskLayer = L.geoJSON(construirMascaraExterna(bData), {
+          style: { color: "none", fillColor: "#020617", fillOpacity: 0.72, interactive: false }
+        });
+        boundaryLayer = L.geoJSON(bData, {
+          style: { color: "#fbbf24", weight: 2.5, fillOpacity: 0.03, dashArray: "6, 4" }
+        });
+
+        if (document.getElementById("toggle-boundary").checked) {
+          maskLayer.addTo(map);
+          boundaryLayer.addTo(map);
+        }
+        map.fitBounds(boundaryLayer.getBounds(), { padding: [20, 20] });
+        document.getElementById("city-subtitle").textContent = `Recorte exclusivo • IBGE ${ibgeCode}`;
+      } catch (err) {
+        document.getElementById("city-subtitle").textContent = `Município IBGE ${ibgeCode}`;
+      }
+
+      await carregarCamadasETerrenos();
+    }
+
+    async function carregarCamadasETerrenos() {
+      const res = await fetch(`/api/geomapas/data/${currentCityCode}`);
+      const data = await res.json();
+      currentLayers = data.layers || [];
+      currentParcels = data.parcels || [];
+
+      Object.values(layerGroups).forEach(g => map.removeLayer(g));
+      layerGroups = {};
+
+      const listEl = document.getElementById("layers-list");
+      listEl.innerHTML = "";
+
+      currentLayers.forEach(layer => {
+        const group = L.layerGroup().addTo(map);
+        layerGroups[layer.id] = group;
+
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 p-2.5 rounded-lg text-xs";
+        row.innerHTML = `
+          <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+            <input type="checkbox" checked onchange="alternarCamada(${layer.id}, this.checked)" class="accent-amber-400" />
+            <span class="w-3 h-3 rounded-sm shrink-0" style="background:${layer.color}"></span>
+            <span class="truncate text-slate-200 font-medium" title="${layer.name}">${layer.name}</span>
+          </label>
+          ${IS_ADMIN ? `<button type="button" onclick="excluirCamada(${layer.id})" class="text-red-400 hover:underline text-[11px]">Excluir</button>` : ""}
+        `;
+        listEl.appendChild(row);
+      });
+
+      currentParcels.forEach(p => {
+        const layerObj = currentLayers.find(l => l.id === p.layer_id);
+        const cor = layerObj ? layerObj.color : "#fbbf24";
+        const group = layerGroups[p.layer_id];
+        if (!group) return;
+
+        const poly = L.geoJSON(p.geometry, {
+          style: { color: cor, weight: 2.5, fillColor: cor, fillOpacity: 0.28 }
+        });
+        poly.bindTooltip(`<b>${p.code}</b> • ${p.title}`, { sticky: true });
+        poly.on("click", () => abrirFichaTerreno(p));
+        poly.addTo(group);
+        p._leafletLayer = poly;
+      });
+
+      filtrarListaTerrenos();
+    }
+
+    function alternarCamada(layerId, visivel) {
+      const g = layerGroups[layerId];
+      if (!g) return;
+      visivel ? g.addTo(map) : map.removeLayer(g);
+    }
+
+    function filtrarListaTerrenos() {
+      const q = (document.getElementById("search-parcel").value || "").toLowerCase();
+      const filtrados = currentParcels.filter(p =>
+        `${p.code} ${p.title} ${p.owner_or_ref} ${JSON.stringify(p.estremas)}`.toLowerCase().includes(q)
+      );
+      document.getElementById("parcel-count").textContent = filtrados.length;
+
+      const box = document.getElementById("parcels-list");
+      if (!filtrados.length) {
+        box.innerHTML = `<p class="text-[11px] text-slate-500">Nenhuma área cadastrada neste filtro.</p>`;
+        return;
+      }
+      box.innerHTML = filtrados.map(p => `
+        <button type="button" onclick="focarTerreno(${p.id})" class="w-full text-left bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-lg p-2.5 transition">
+          <div class="text-[11px] font-bold text-amber-400">${p.code}</div>
+          <div class="text-xs font-semibold text-white truncate">${p.title}</div>
+          <div class="text-[11px] text-slate-400 truncate">${p.area_m2 || "Área n/i"} • ${p.owner_or_ref || "Sem ref."}</div>
+        </button>
+      `).join("");
+    }
+
+    function focarTerreno(parcelId) {
+      const p = currentParcels.find(item => item.id === parcelId);
+      if (!p) return;
+      if (p._leafletLayer) map.fitBounds(p._leafletLayer.getBounds(), { maxZoom: 21, padding: [40, 40] });
+      abrirFichaTerreno(p);
+    }
+
+    function abrirFichaTerreno(p) {
+      const drawer = document.getElementById("parcel-drawer");
+      drawer.classList.remove("hidden");
+      document.getElementById("drawer-code").textContent = p.code;
+      document.getElementById("drawer-title").textContent = p.title;
+
+      const est = p.estremas || {};
+      const extras = p.extra_fields || {};
+      const descricaoArea = extras._descricao_area || "";
+      const vertices = Array.isArray(extras._vertices) ? extras._vertices : [];
+      const customEntries = Object.entries(extras).filter(([k]) => !k.startsWith("_"));
+
+      const extrasHtml = customEntries.length
+        ? customEntries.map(([k, v]) => `
+            <div class="flex justify-between gap-2 border-b border-slate-800/80 py-1.5">
+              <span class="text-slate-400">${k}:</span>
+              <span class="text-slate-100 font-semibold text-right">${v}</span>
+            </div>
+          `).join("")
+        : `<p class="text-slate-500 text-[11px]">Nenhum campo complementar cadastrado.</p>`;
+
+      const verticesHtml = vertices.length
+        ? vertices.map((v, i) => `
+            <div class="bg-slate-900 border border-slate-800 rounded p-2 text-[11px]">
+              <div class="font-bold text-amber-300">Vértice ${v.ref || (i + 1)}</div>
+              <div class="text-slate-300">Lat: ${Number(v.lat).toFixed(6)} | Lng: ${Number(v.lng).toFixed(6)}</div>
+              <div class="text-slate-400">Base: ${v.base || 0} m • Altura: ${v.height || 0} m • Topo: ${(Number(v.base || 0) + Number(v.height || 0)).toFixed(2)} m</div>
+              ${v.obs ? `<div class="text-slate-400 italic">${v.obs}</div>` : ""}
+            </div>
+          `).join("")
+        : `<p class="text-slate-500 text-[11px]">Sem vértices detalhados salvos.</p>`;
+
+      document.getElementById("drawer-content").innerHTML = `
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5">
+          <div class="text-[11px] uppercase text-slate-400 font-bold">Identificação</div>
+          <div><span class="text-slate-400">Referência / Matrícula:</span> <b class="text-white">${p.owner_or_ref || "-"}</b></div>
+          ${descricaoArea ? `<div class="text-slate-300 pt-1">${descricaoArea}</div>` : ""}
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+          <div class="text-[11px] uppercase text-amber-400 font-bold">Dimensões da Área</div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="bg-slate-900 p-2 rounded"><div class="text-[10px] text-slate-400">Área Total</div><div class="font-bold text-white">${p.area_m2 || "-"}</div></div>
+            <div class="bg-slate-90 p-2 rounded"><div class="text-[10px] text-slate-400">Perímetro</div><div class="font-bold text-white">${p.perimeter_m || "-"}</div></div>
+            <div class="bg-slate-90 p-2 rounded"><div class="text-[10px] text-slate-400">Testada / Frente</div><div class="font-bold text-white">${p.front_dim || "-"}</div></div>
+            <div class="bg-slate-90 p-2 rounded"><div class="text-[10px] text-slate-400">Profundidade</div><div class="font-bold text-white">${p.depth_dim || "-"}</div></div>
+          </div>
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5">
+          <div class="text-[11px] uppercase text-amber-400 font-bold">Confrontações / Extremas / Ruas</div>
+          <div><span class="text-slate-400">Frente:</span> <span class="text-slate-100">${est.frente || "-"}</span></div>
+          <div><span class="text-slate-400">Fundo:</span> <span class="text-slate-100">${est.fundo || "-"}</span></div>
+          <div><span class="text-slate-400">Lateral Direita:</span> <span class="text-slate-100">${est.direita || "-"}</span></div>
+          <div><span class="text-slate-400">Lateral Esquerda:</span> <span class="text-slate-100">${est.esquerda || "-"}</span></div>
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+          <div class="text-[11px] uppercase text-amber-400 font-bold">Vértices / Coordenadas</div>
+          <div class="space-y-1.5">${verticesHtml}</div>
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5">
+          <div class="text-[11px] uppercase text-amber-400 font-bold">Informações Complementares</div>
+          ${extrasHtml}
+        </div>
+
+        ${IS_ADMIN ? `
+          <div class="flex gap-2 pt-2">
+            <button type="button" onclick="editarTerreno(${p.id})" class="flex-1 bg-amber-400 text-slate-950 font-bold py-2 rounded-lg hover:bg-amber-300">Editar Área</button>
+            <button type="button" onclick="excluirTerreno(${p.id})" class="px-3 bg-red-950 border border-red-700 text-red-300 font-bold py-2 rounded-lg hover:bg-red-900">Excluir</button>
+          </div>
+        ` : ""}
+      `;
+    }
+
+    function fecharFichaTerreno() {
+      document.getElementById("parcel-drawer").classList.add("hidden");
+    }
+
+    function toggleBoxNovaCamada() {
+      document.getElementById("box-nova-camada").classList.toggle("hidden");
+    }
+
+    async function criarCamada() {
+      const name = document.getElementById("new-layer-name").value.trim();
+      if (!name) return alert("Informe o nome da camada.");
+      const res = await fetch("/api/geomapas/layers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          city_ibge: currentCityCode,
+          name,
+          color: document.getElementById("new-layer-color").value,
+          description: document.getElementById("new-layer-desc").value,
+          is_public: document.getElementById("new-layer-public").checked ? 1 : 0
+        })
+      });
+      if (res.ok) {
+        document.getElementById("new-layer-name").value = "";
+        document.getElementById("new-layer-desc").value = "";
+        toggleBoxNovaCamada();
+        await carregarCamadasETerrenos();
+      }
+    }
+
+    async function excluirCamada(layerId) {
+      if (!confirm("Excluir esta camada e todas as áreas vinculadas a ela?")) return;
+      const res = await fetch(`/api/geomapas/layers/${layerId}`, { method: "DELETE" });
+      if (res.ok) await carregarCamadasETerrenos();
+    }
+
+    function preencherSelectCamadas(selectedId = null) {
+      const sel = document.getElementById("p-layer");
+      sel.innerHTML = currentLayers.map(l =>
+        `<option value="${l.id}" ${selectedId === l.id ? "selected" : ""}>${l.name}</option>`
+      ).join("");
+    }
+
+    function adicionarLinhaCampoExtra(chave = "", valor = "") {
+      const cont = document.getElementById("extra-fields-container");
+      const row = document.createElement("div");
+      row.className = "flex gap-2 extra-row";
+      row.innerHTML = `
+        <input type="text" placeholder="Campo (ex.: Zoneamento)" value="${chave}" class="extra-key flex-1 bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+        <input type="text" placeholder="Valor (ex.: Residencial)" value="${valor}" class="extra-val flex-1 bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+        <button type="button" onclick="this.parentElement.remove()" class="px-2 text-red-400 font-bold">&times;</button>
+      `;
+      cont.appendChild(row);
+    }
+
+    // --- Funções da Tabela de Vértices (Estilo Sysaga) ---
+    function renderizarTabelaVertices() {
+      const tbody = document.getElementById("vertices-tbody");
+      if (!tbody) return;
+      verticesList.forEach((v, idx) => { v.ref = idx + 1; });
+
+      tbody.innerHTML = verticesList.map((v, idx) => {
+        const topo = (Number(v.base || 0) + Number(v.height || 0)).toFixed(2);
+        return `
+          <tr class="hover:bg-slate-900/70">
+            <td class="py-2 px-2 font-bold text-amber-300">${v.ref}</td>
+            <td class="py-2 px-2 font-mono">${Number(v.lat).toFixed(6)}</td>
+            <td class="py-2 px-2 font-mono">${Number(v.lng).toFixed(6)}</td>
+            <td class="py-2 px-2">${v.base || 0}</td>
+            <td class="py-2 px-2">${v.height || 0}</td>
+            <td class="py-2 px-2 font-semibold text-sky-300">${topo}</td>
+            <td class="py-2 px-2 text-center">
+              <button type="button" onclick="abrirModalVertice(${idx})" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded text-amber-300" title="Editar vértice">✎</button>
+            </td>
+            <td class="py-2 px-2 text-center">
+              <button type="button" onclick="apagarVertice(${idx})" class="px-2 py-1 bg-red-950 hover:bg-red-900 rounded text-red-300" title="Apagar vértice">🗑</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      atualizarGeometriaDosVertices();
+    }
+
+    function atualizarGeometriaDosVertices() {
+      if (verticesList.length >= 3) {
+        const ring = verticesList.map(v => [Number(v.lng), Number(v.lat)]);
+        ring.push([Number(verticesList[0].lng), Number(verticesList[0].lat)]);
+        pendingGeometry = { type: "Polygon", coordinates: [ring] };
+
+        const tempPoly = L.polygon(verticesList.map(v => [Number(v.lat), Number(v.lng)]));
+        const calc = calcularAreaEPerimetro(tempPoly);
+        if (calc.areaM2 && !document.getElementById("p-area").dataset.manual) {
+          document.getElementById("p-area").value = calc.areaM2;
+        }
+        if (calc.perimM && !document.getElementById("p-perim").dataset.manual) {
+          document.getElementById("p-perim").value = calc.perimM;
+        }
+      }
+    }
+
+    function adicionarVerticeRapido() {
+      const center = map.getCenter();
+      const offset = verticesList.length * 0.00025;
+      verticesList.push({
+        ref: verticesList.length + 1,
+        lat: Number((center.lat + offset).toFixed(6)),
+        lng: Number((center.lng + offset).toFixed(6)),
+        base: 0,
+        height: 0,
+        top: 0,
+        obs: ""
+      });
+      renderizarTabelaVertices();
+      abrirModalVertice(verticesList.length - 1);
+    }
+
+    function apagarVertice(idx) {
+      verticesList.splice(idx, 1);
+      renderizarTabelaVertices();
+    }
+
+    function limparTodosVertices() {
+      if (!confirm("Remover todos os vértices desta área?")) return;
+      verticesList = [];
+      pendingGeometry = null;
+      renderizarTabelaVertices();
+    }
+
+    function abrirModalVertice(idx) {
+      editingVertexIndex = idx;
+      const v = verticesList[idx];
+      document.getElementById("modal-vertice-title").textContent = `Coordenadas do vértice ${idx + 1}`;
+      document.getElementById("v-lat-dec").value = v.lat;
+      document.getElementById("v-lng-dec").value = v.lng;
+      document.getElementById("v-base").value = v.base || 0;
+      document.getElementById("v-height").value = v.height || 0;
+      document.getElementById("v-obs").value = v.obs || "";
+      sincronizarGMSDoDecimal("lat");
+      sincronizarGMSDoDecimal("lng");
+      calcularTopoVertice();
+      document.getElementById("modal-vertice").classList.remove("hidden");
+    }
+
+    function fecharModalVertice() {
+      document.getElementById("modal-vertice").classList.add("hidden");
+      editingVertexIndex = null;
+    }
+
+    function limparModalVertice() {
+      document.getElementById("v-lat-deg").value = "";
+      document.getElementById("v-lat-min").value = "";
+      document.getElementById("v-lat-sec").value = "";
+      document.getElementById("v-lat-dec").value = "";
+      document.getElementById("v-lng-deg").value = "";
+      document.getElementById("v-lng-min").value = "";
+      document.getElementById("v-lng-sec").value = "";
+      document.getElementById("v-lng-dec").value = "";
+      document.getElementById("v-base").value = "0";
+      document.getElementById("v-height").value = "0";
+      document.getElementById("v-obs").value = "";
+      calcularTopoVertice();
+    }
+
+    function calcularTopoVertice() {
+      const base = parseFloat(document.getElementById("v-base").value) || 0;
+      const height = parseFloat(document.getElementById("v-height").value) || 0;
+      document.getElementById("v-top").value = `${(base + height).toFixed(2)} m`;
+    }
+
+    function sincronizarGMSDoDecimal(axis) {
+      const val = parseFloat(document.getElementById(`v-${axis}-dec`).value);
+      if (isNaN(val)) return;
+      const absVal = Math.abs(val);
+      const deg = Math.floor(absVal);
+      const remMin = (absVal - deg) * 60;
+      const min = Math.floor(remMin);
+      const sec = ((remMin - min) * 60).toFixed(2);
+
+      document.getElementById(`v-${axis}-deg`).value = deg;
+      document.getElementById(`v-${axis}-min`).value = min;
+      document.getElementById(`v-${axis}-sec`).value = sec;
+
+      if (axis === "lat") {
+        document.getElementById("v-lat-dir").value = val < 0 ? "S" : "N";
+      } else {
+        document.getElementById("v-lng-dir").value = val < 0 ? "W" : "E";
+      }
+    }
+
+    function sincronizarDecimalDoGMS() {
+      const latDeg = parseFloat(document.getElementById("v-lat-deg").value) || 0;
+      const latMin = parseFloat(document.getElementById("v-lat-min").value) || 0;
+      const latSec = parseFloat(document.getElementById("v-lat-sec").value) || 0;
+      const latDir = document.getElementById("v-lat-dir").value;
+      if (document.getElementById("v-lat-deg").value !== "" || document.getElementById("v-lat-min").value !== "" || document.getElementById("v-lat-sec").value !== "") {
+        let latDec = Math.abs(latDeg) + (Math.abs(latMin) / 60) + (Math.abs(latSec) / 3600);
+        if (latDir === "S") latDec = -latDec;
+        document.getElementById("v-lat-dec").value = latDec.toFixed(6);
+      }
+
+      const lngDeg = parseFloat(document.getElementById("v-lng-deg").value) || 0;
+      const lngMin = parseFloat(document.getElementById("v-lng-min").value) || 0;
+      const lngSec = parseFloat(document.getElementById("v-lng-sec").value) || 0;
+      const lngDir = document.getElementById("v-lng-dir").value;
+      if (document.getElementById("v-lng-deg").value !== "" || document.getElementById("v-lng-min").value !== "" || document.getElementById("v-lng-sec").value !== "") {
+        let lngDec = Math.abs(lngDeg) + (Math.abs(lngMin) / 60) + (Math.abs(lngSec) / 3600);
+        if (lngDir === "W") lngDec = -lngDec;
+        document.getElementById("v-lng-dec").value = lngDec.toFixed(6);
+      }
+    }
+
+    function confirmarVerticeModal() {
+      sincronizarDecimalDoGMS();
+      const lat = parseFloat(document.getElementById("v-lat-dec").value);
+      const lng = parseFloat(document.getElementById("v-lng-dec").value);
+      if (isNaN(lat) || isNaN(lng)) {
+        return alert("Informe uma Latitude e uma Longitude válidas.");
+      }
+      const base = parseFloat(document.getElementById("v-base").value) || 0;
+      const height = parseFloat(document.getElementById("v-height").value) || 0;
+      const obs = document.getElementById("v-obs").value.trim();
+
+      if (editingVertexIndex !== null && verticesList[editingVertexIndex]) {
+        verticesList[editingVertexIndex] = {
+          ...verticesList[editingVertexIndex],
+          lat, lng, base, height, top: base + height, obs
+        };
+      }
+      renderizarTabelaVertices();
+      fecharModalVertice();
+    }
+
+    function abrirModalNovoTerrenoPorCoordenadas() {
+      verticesList = [];
+      pendingGeometry = null;
+      abrirModalNovoTerreno(null, "", "");
+      adicionarVerticeRapido();
+    }
+
+    function abrirModalNovoTerreno(geometry, areaM2 = "", perimM = "") {
+      pendingGeometry = geometry;
+      document.getElementById("modal-parcel-title").textContent = "Cadastrar Área na Camada";
+      document.getElementById("p-id").value = "";
+      preencherSelectCamadas();
+      document.getElementById("p-code").value = "";
+      document.getElementById("p-title").value = "";
+      document.getElementById("p-owner").value = "";
+      document.getElementById("p-area").value = areaM2;
+      document.getElementById("p-perim").value = perimM;
+      delete document.getElementById("p-area").dataset.manual;
+      delete document.getElementById("p-perim").dataset.manual;
+      document.getElementById("p-front-dim").value = "";
+      document.getElementById("p-depth-dim").value = "";
+      document.getElementById("p-est-frente").value = "";
+      document.getElementById("p-est-fundo").value = "";
+      document.getElementById("p-est-direita").value = "";
+      document.getElementById("p-est-esquerda").value = "";
+      document.getElementById("p-description").value = "";
+      document.getElementById("extra-fields-container").innerHTML = "";
+      adicionarLinhaCampoExtra("Zoneamento", "");
+      renderizarTabelaVertices();
+      document.getElementById("modal-parcel").classList.remove("hidden");
+    }
+
+    function editarTerreno(parcelId) {
+      const p = currentParcels.find(item => item.id === parcelId);
+      if (!p) return;
+      pendingGeometry = p.geometry;
+      document.getElementById("modal-parcel-title").textContent = `Editar Área ${p.code}`;
+      document.getElementById("p-id").value = p.id;
+      preencherSelectCamadas(p.layer_id);
+      document.getElementById("p-code").value = p.code || "";
+      document.getElementById("p-title").value = p.title || "";
+      document.getElementById("p-owner").value = p.owner_or_ref || "";
+      document.getElementById("p-area").value = p.area_m2 || "";
+      document.getElementById("p-perim").value = p.perimeter_m || "";
+      document.getElementById("p-area").dataset.manual = "1";
+      document.getElementById("p-perim").dataset.manual = "1";
+      document.getElementById("p-front-dim").value = p.front_dim || "";
+      document.getElementById("p-depth-dim").value = p.depth_dim || "";
+      const est = p.estremas || {};
+      document.getElementById("p-est-frente").value = est.frente || "";
+      document.getElementById("p-est-fundo").value = est.fundo || "";
+      document.getElementById("p-est-direita").value = est.direita || "";
+      document.getElementById("p-est-esquerda").value = est.esquerda || "";
+
+      const extras = p.extra_fields || {};
+      document.getElementById("p-description").value = extras._descricao_area || "";
+      verticesList = Array.isArray(extras._vertices) ? [...extras._vertices] : [];
+
+      const cont = document.getElementById("extra-fields-container");
+      cont.innerHTML = "";
+      Object.entries(extras).forEach(([k, v]) => {
+        if (!k.startsWith("_")) adicionarLinhaCampoExtra(k, v);
+      });
+      if (!cont.children.length) adicionarLinhaCampoExtra();
+      renderizarTabelaVertices();
+      document.getElementById("modal-parcel").classList.remove("hidden");
+    }
+
+    function fecharModalTerreno() {
+      document.getElementById("modal-parcel").classList.add("hidden");
+      drawnItems.clearLayers();
+    }
+
+    async function salvarTerreno() {
+      atualizarGeometriaDosVertices();
+      const code = document.getElementById("p-code").value.trim();
+      const title = document.getElementById("p-title").value.trim();
+      if (!code || !title || !pendingGeometry) {
+        return alert("Preencha o código, o título e informe pelo menos 3 vértices ou desenhe o polígono no mapa.");
+      }
+
+      const extra_fields = {};
+      const descArea = document.getElementById("p-description").value.trim();
+      if (descArea) extra_fields._descricao_area = descArea;
+      if (verticesList.length) extra_fields._vertices = verticesList;
+
+      document.querySelectorAll("#extra-fields-container .extra-row").forEach(row => {
+        const k = row.querySelector(".extra-key").value.trim();
+        const v = row.querySelector(".extra-val").value.trim();
+        if (k) extra_fields[k] = v;
+      });
+
+      const payload = {
+        id: document.getElementById("p-id").value || null,
+        city_ibge: currentCityCode,
+        layer_id: document.getElementById("p-layer").value,
+        code,
+        title,
+        owner_or_ref: document.getElementById("p-owner").value,
+        area_m2: document.getElementById("p-area").value,
+        perimeter_m: document.getElementById("p-perim").value,
+        front_dim: document.getElementById("p-front-dim").value,
+        depth_dim: document.getElementById("p-depth-dim").value,
+        estremas: {
+          frente: document.getElementById("p-est-frente").value,
+          fundo: document.getElementById("p-est-fundo").value,
+          direita: document.getElementById("p-est-direita").value,
+          esquerda: document.getElementById("p-est-esquerda").value
+        },
+        extra_fields,
+        geometry: pendingGeometry
+      };
+
+      const res = await fetch("/api/geomapas/parcels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        fecharModalTerreno();
+        fecharFichaTerreno();
+        await carregarCamadasETerrenos();
+      }
+    }
+
+    async function excluirTerreno(parcelId) {
+      if (!confirm("Deseja realmente excluir esta área do GEOMapas?")) return;
+      const res = await fetch(`/api/geomapas/parcels/${parcelId}`, { method: "DELETE" });
+      if (res.ok) {
+        fecharFichaTerreno();
+        await carregarCamadasETerrenos();
+      }
+    }
+
+    function abrirModalCidade() {
+      document.getElementById("modal-city").classList.remove("hidden");
+    }
+
+    async function salvarNovaCidade() {
+      const payload = {
+        ibge_code: document.getElementById("c-ibge").value,
+        name: document.getElementById("c-name").value,
+        uf: document.getElementById("c-uf").value,
+        center_lat: parseFloat(document.getElementById("c-lat").value),
+        center_lng: parseFloat(document.getElementById("c-lng").value)
+      };
+      const res = await fetch("/api/geomapas/cities", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) location.reload();
+      else alert("Verifique o código IBGE (7 dígitos) e as coordenadas.");
+    }
+
+    if (CITIES.length) {
+      selecionarCidade(CITIES[0].ibge_code);
+    }
+  </script>
+
+            {% if caso and caso.contract_pdf_url %}
+            <div class="mt-3 p-3 rounded-xl bg-emerald-950/50 border border-emerald-700/60 flex items-center justify-between gap-3">
+              <div class="text-xs text-emerald-200 font-semibold">Contrato de Prestação de Serviços (PDF)</div>
+              <a href="{{ caso.contract_pdf_url }}" download class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-extrabold text-xs hover:bg-emerald-400">
+                Baixar Contrato PDF
+              </a>
+            </div>
+            {% endif %}
+            
+</body>
+</html>
