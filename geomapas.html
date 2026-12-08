@@ -1,0 +1,2857 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GEOMapas • Portal Territorial GeOOliveira</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; overflow: hidden; }
+    #map { height: calc(100vh - 58px); width: 100%; background: #070d19; }
+    .leaflet-container { font-family: inherit; }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+      background: #0f172a; color: #f8fafc; border: 1px solid #334155;
+    }
+    .coletor-cursor { cursor: crosshair !important; }
+    .lot-inside-label {
+      background: rgba(15, 23, 42, 0.88);
+      color: #ffffff;
+      border: 1px solid rgba(251, 191, 36, 0.8);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 11px !important;
+      font-weight: 700;
+      line-height: 1.15;
+      text-align: center;
+      pointer-events: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+    }
+    .lot-edge-label {
+      background: rgba(15, 23, 42, 0.88);
+      color: #fde047;
+      border: 1px solid rgba(250, 204, 21, 0.55);
+      border-radius: 4px;
+      padding: 1px 5px;
+      font-size: 10.5px;
+      font-weight: 700;
+      font-family: Consolas, monospace;
+      white-space: nowrap;
+      pointer-events: none;
+    }
+    .street-coord-label {
+      background: rgba(30, 41, 59, 0.92);
+      color: #fef08a;
+      border: 1px solid #eab308;
+      border-radius: 3px;
+      padding: 1px 5px;
+      font-weight: 700;
+      font-family: Consolas, monospace;
+      line-height: 1.2;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .draggable-vertex-pin {
+      border-radius: 50%;
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 5px rgba(0, 0, 0, 0.85);
+      cursor: grab;
+    }
+    .street-pin {
+      border-radius: 50%;
+      background: #eab308;
+      border: 2px solid #0f172a;
+      box-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+      cursor: pointer;
+    }
+    .street-pin.ativo-continuidade {
+      background: #38bdf8;
+      border: 2px solid #ffffff;
+      transform: scale(1.22);
+    }
+    .saved-vertex-snap {
+      border-radius: 50%;
+      background: #38bdf8;
+      border: 2px solid #ffffff;
+      box-shadow: 0 0 6px rgba(0, 0, 0, 0.95);
+      cursor: pointer;
+    }
+    .saved-vertex-snap:hover {
+      transform: scale(1.25);
+      background: #f97316;
+    }
+    .btn-modo-ativo {
+      background: #eab308 !important;
+      color: #0f172a !important;
+      border-color: #fef08a !important;
+    }
+    .btn-toggle-on {
+      background: rgba(16, 185, 129, 0.25) !important;
+      color: #6ee7b7 !important;
+      border-color: #10b981 !important;
+    }
+    @keyframes alertaPiscante {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.22; transform: scale(0.995); }
+    }
+    .aviso-piscante {
+      animation: alertaPiscante 1.15s infinite;
+    }
+
+    @media print {
+      body * { visibility: hidden !important; }
+      #modal-certidao, #modal-certidao * { visibility: visible !important; }
+      #modal-certidao {
+        position: static !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+        overflow: visible !important;
+      }
+      .no-print { display: none !important; }
+      #certidao-folha {
+        box-shadow: none !important;
+        border: none !important;
+        max-width: 100% !important;
+        width: 100% !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 flex flex-col">
+
+  <header class="h-[58px] bg-slate-950 border-b border-slate-800 px-3 flex items-center justify-between gap-2 z-30">
+    <div class="flex items-center gap-2.5 shrink-0">
+      <a href="/" class="flex items-center gap-2 text-lg font-extrabold tracking-tight text-white">
+        <img
+          src="/static/img/logo-geooliveira.png"
+          alt="GeOOliveira"
+          class="h-7 w-auto max-h-7 object-contain"
+          onerror="this.style.display='none'; document.getElementById('brand-fallback').style.display='inline';"
+        />
+        <span id="brand-fallback" style="display:none;">GeO<span class="text-amber-400">Mapas</span></span>
+      </a>
+      <span class="hidden lg:inline-block text-[11px] px-2 py-0.5 rounded bg-amber-400/10 text-amber-400 border border-amber-400/30 font-semibold">
+        GEOMapas
+      </span>
+    </div>
+
+    <div class="flex items-center gap-1.5 flex-wrap justify-end">
+      <div class="flex items-center gap-1.5">
+        <label for="city-select" class="text-xs font-semibold text-slate-300">Município:</label>
+        <select id="city-select" onchange="selecionarCidade(this.value)" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-white focus:outline-none focus:border-amber-400">
+          {% for c in cities %}
+          <option value="{{ c.ibge_code }}">{{ c.name }} - {{ c.uf }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <select id="basemap-select" onchange="trocarMapaBase(this.value)" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-amber-400">
+        <option value="satelite">Satélite Puro Limpo</option>
+        <option value="satelite_arcgis">Satélite (ArcGIS)</option>
+        <option value="satelite_hibrido">Satélite + Ruas</option>
+        <option value="ruas">Mapa Viário (OSM)</option>
+      </select>
+
+      {% if is_admin %}
+      <button type="button" id="btn-iniciar-coletor" onclick="iniciarModoGeoColetor()" class="px-2.5 py-1 bg-orange-500 hover:bg-orange-400 text-white rounded-lg text-xs font-bold shadow">
+        📍 GeoColetor
+      </button>
+      <button type="button" onclick="abrirModalNovoTerrenoPorCoordenadas()" class="px-2.5 py-1 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg text-xs font-bold">
+        + Área por Coordenadas
+      </button>
+      <button type="button" onclick="abrirModalAvisoExperimental()" class="px-2 py-1 bg-amber-950 hover:bg-amber-900 border border-amber-500/60 text-amber-200 rounded-lg text-xs font-bold">
+        ⚠ Aviso
+      </button>
+      <button type="button" onclick="abrirModalCidade()" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs text-amber-300 font-semibold">
+        + Município
+      </button>
+      <span id="badge-modo-engenheiro" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-950/90 border border-emerald-500/60 text-emerald-300">
+        Modo Engenheiro Ativo
+      </span>
+      {% else %}
+      <a href="/admin/login" class="px-2.5 py-1 bg-slate-900 border border-slate-700 rounded-lg text-xs text-slate-300 hover:text-amber-400">
+        Acesso Técnico
+      </a>
+      {% endif %}
+
+      <a href="/" class="px-2.5 py-1 bg-slate-800 border border-slate-700 text-white rounded-lg text-xs font-semibold hover:border-amber-400 transition">
+        &larr; Site GeOOliveira
+      </a>
+    </div>
+  </header>
+
+  <div class="relative flex-1 flex overflow-hidden">
+
+    <aside id="sidebar-layers" class="w-80 max-w-[86vw] bg-slate-900/95 backdrop-blur border-r border-slate-800 flex flex-col z-20 overflow-y-auto">
+      <div class="p-3.5 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h2 class="text-xs font-bold text-amber-400 uppercase tracking-wider">Camadas do Mapa</h2>
+          <p id="city-subtitle" class="text-[11px] text-slate-400 mt-0.5">Carregando limite municipal...</p>
+        </div>
+        {% if is_admin %}
+        <button type="button" onclick="toggleBoxNovaCamada()" class="px-2.5 py-1 bg-amber-400 text-slate-950 rounded text-xs font-bold hover:bg-amber-300">
+          + Camada
+        </button>
+        {% endif %}
+      </div>
+
+      {% if is_admin %}
+      <div id="box-nova-camada" class="hidden p-3.5 bg-slate-950 border-b border-slate-800 space-y-2 text-xs">
+        <div class="font-bold text-amber-300">Nova Camada Temática</div>
+        <input id="new-layer-name" type="text" placeholder="Ex.: Lotes Quadra 05 / Zoneamento" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+        <div class="flex items-center gap-2">
+          <label class="text-slate-400">Cor:</label>
+          <input id="new-layer-color" type="color" value="#fbbf24" class="h-7 w-12 bg-slate-900 border border-slate-700 rounded" />
+          <label class="flex items-center gap-1.5 ml-auto text-slate-300">
+            <input id="new-layer-public" type="checkbox" checked /> Pública
+          </label>
+        </div>
+        <input id="new-layer-desc" type="text" placeholder="Descrição breve (opcional)" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+        <button type="button" onclick="criarCamada()" class="w-full bg-amber-400 text-slate-950 font-bold py-1.5 rounded hover:bg-amber-300">
+          Salvar Camada
+        </button>
+      </div>
+      {% endif %}
+
+      <div class="p-3.5 space-y-2 border-b border-slate-800">
+        <label class="flex items-center gap-2 text-xs bg-slate-950 border border-slate-800 p-2 rounded-lg cursor-pointer">
+          <input id="toggle-boundary" type="checkbox" checked onchange="alternarLimiteMunicipal(this.checked)" class="accent-amber-400" />
+          <span class="w-3 h-3 rounded-sm border-2 border-amber-400 inline-block"></span>
+          <span class="font-semibold text-slate-200">Limite Oficial do Município</span>
+        </label>
+
+        <label class="flex items-center gap-2 text-xs bg-slate-950 border border-slate-800 p-2 rounded-lg cursor-pointer">
+          <input id="toggle-ruas-calcadas" type="checkbox" checked onchange="redesenharRuasCalcadasSalvas()" class="accent-yellow-400" />
+          <span class="w-3 h-1 bg-yellow-400 inline-block"></span>
+          <span class="font-semibold text-slate-200">Ruas / Calçadas do Lote</span>
+        </label>
+
+        <div id="layers-list" class="space-y-2"></div>
+      </div>
+
+      <div class="p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400">Áreas na Cidade (<span id="parcel-count">0</span>)</h3>
+          {% if is_admin %}
+          <span class="text-[10px] text-amber-400">Snap automático</span>
+          {% endif %}
+        </div>
+        <input id="search-parcel" type="text" oninput="filtrarListaTerrenos()" placeholder="Buscar área, código, rua ou ref..." class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white focus:outline-none focus:border-amber-400" />
+        <div id="parcels-list" class="space-y-2 max-h-[36vh] overflow-y-auto pr-1"></div>
+      </div>
+    </aside>
+
+    <div class="flex-1 relative">
+      <div id="map"></div>
+
+      <!-- Faixa de Aviso Experimental Piscante para Usuários -->
+      <div id="banner-aviso-experimental" class="aviso-piscante absolute top-3 left-3 right-3 z-[450] pointer-events-none flex justify-center">
+        <div class="bg-red-950/95 border-2 border-amber-400 text-amber-200 px-4 py-2 rounded-xl shadow-2xl text-xs sm:text-sm font-extrabold text-center max-w-4xl">
+          <span id="texto-aviso-experimental">
+            AVISO: Todas as informações constantes nos lotes são de caráter experimental e não retratam a realidade das medidas reais do lote.
+          </span>
+        </div>
+      </div>
+
+      <!-- Barra Flutuante do GeoColetor Ativo -->
+      <div id="coletor-hud" class="hidden absolute top-16 left-1/2 -translate-x-1/2 z-[500] bg-slate-950/95 border-2 border-orange-500 rounded-xl px-4 py-2.5 shadow-2xl flex flex-col gap-2 text-xs max-w-[96vw] w-[700px]">
+        <div class="flex flex-wrap items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-orange-500 animate-ping"></span>
+            <strong class="text-orange-400">GeoColetor:</strong>
+            <span id="coletor-info" class="text-slate-200">Clique nos cantos do terreno (0 pontos)</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <label for="coletor-layer-select" class="text-amber-400 font-semibold">Camada:</label>
+            <select id="coletor-layer-select" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-semibold text-white focus:outline-none focus:border-amber-400"></select>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-lg px-2.5 py-1.5">
+          <div class="flex items-center gap-1.5 flex-1 min-w-[200px] truncate">
+            <span class="text-sky-300 font-semibold shrink-0">Lote clicado:</span>
+            <span id="coletor-lote-selecionado-label" class="text-white font-bold truncate">Nenhum lote clicado no mapa</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="btn-coletor-editar-lote" onclick="editarLoteSelecionadoColetor()" disabled class="px-2.5 py-1 bg-amber-400 disabled:opacity-40 hover:bg-amber-300 text-slate-950 rounded font-bold text-xs">
+              ✎ Editar Lote
+            </button>
+            <button type="button" id="btn-coletor-excluir-lote" onclick="excluirLoteSelecionadoColetor()" disabled class="px-2.5 py-1 bg-red-900 disabled:opacity-40 hover:bg-red-800 border border-red-600 text-red-100 rounded font-bold text-xs">
+              🗑 Excluir Lote
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" id="btnModoRua" onclick="alternarModoRuaCalcada()" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-lg text-xs font-semibold">
+            🛣 Rua / Calçada
+          </button>
+          <button type="button" id="btnCurvaRua" onclick="alternarCurvaTrechoSelecionado()" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-lg text-xs font-semibold">
+            ⌒ Curva
+          </button>
+          <button type="button" id="btnContinuarRua" onclick="alternarContinuarRua()" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-100 rounded-lg text-xs font-semibold">
+            ↩ Continuar Rua
+          </button>
+          <button type="button" id="btnApagarPontoRua" onclick="apagarPontoRuaSelecionado()" class="px-2 py-1 bg-red-950 hover:bg-red-900 border border-red-700 text-red-200 rounded-lg text-xs font-semibold">
+            ✕ Pt Rua
+          </button>
+          <button type="button" onclick="desfazerPontoColetor()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded font-semibold">
+            ↩ Desfazer
+          </button>
+          <button type="button" id="btn-concluir-coletor" onclick="concluirGeoColetor()" class="px-3 py-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 rounded font-bold">
+            ✓ Concluir e Preencher Camada
+          </button>
+          <button type="button" onclick="cancelarModoGeoColetor()" class="px-2.5 py-1 bg-red-950 hover:bg-red-900 border border-red-700 text-red-200 rounded font-semibold">
+            Cancelar
+          </button>
+        </div>
+      </div>
+
+      <div id="coords-bar" class="absolute bottom-3 left-3 z-[400] bg-slate-950/90 border border-slate-800 px-3 py-1 rounded-lg text-[11px] text-slate-300 font-mono">
+        Lat: -- | Lng: -- • Zoom: --
+      </div>
+    </div>
+
+    <!-- Janela / Ficha Lateral Completa da Área ao Clicar -->
+    <aside id="parcel-drawer" class="hidden w-96 max-w-[92vw] bg-slate-900/95 backdrop-blur border-l border-slate-800 flex flex-col z-20 overflow-y-auto">
+      <div class="p-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <span id="drawer-code" class="text-xs font-bold text-amber-400">AREA-001</span>
+          <h3 id="drawer-title" class="text-base font-bold text-white">Informações da Área</h3>
+        </div>
+        <button onclick="fecharFichaTerreno()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+      <div id="drawer-content" class="p-4 space-y-4 text-xs"></div>
+    </aside>
+  </div>
+
+  <!-- Modal Certidão Urbanística (Sem logos do GDF) -->
+  <div id="modal-certidao" class="hidden fixed inset-0 z-[1200] bg-black/80 overflow-y-auto p-4">
+    <div id="certidao-folha" class="bg-white text-slate-900 rounded-2xl w-full max-w-4xl mx-auto p-6 space-y-5 shadow-2xl border border-slate-300 text-xs">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b-2 border-slate-900 pb-3">
+        <div>
+          <div class="text-[10px] font-bold uppercase tracking-widest text-amber-700">GeOOliveira • Engenharia e Cartografia</div>
+          <h2 class="text-lg font-extrabold text-slate-950">Certidão de Parâmetros Urbanísticos e Cadastro Territorial</h2>
+          <p id="cert-subtitulo" class="text-[11px] text-slate-600"></p>
+        </div>
+        <div class="flex items-center gap-2 no-print">
+          <button type="button" onclick="window.print()" class="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-bold">
+            🖨 Imprimir / Salvar PDF
+          </button>
+          <button type="button" onclick="fecharModalCertidao()" class="px-3.5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-900 rounded-lg font-bold">
+            Fechar
+          </button>
+        </div>
+      </div>
+
+      <div id="certidao-corpo" class="space-y-4"></div>
+    </div>
+  </div>
+
+  {% if is_admin %}
+  <!-- Modal Gerenciar Aviso Experimental -->
+  <div id="modal-aviso" class="hidden fixed inset-0 z-[1100] bg-black/75 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-lg p-6 space-y-4 shadow-2xl text-xs">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-bold text-amber-400">Aviso Experimental para Usuários</h3>
+        <button type="button" onclick="fecharModalAvisoExperimental()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+
+      <div class="space-y-2">
+        <label class="block text-slate-300 font-semibold">Texto do aviso piscante exibido no mapa</label>
+        <textarea id="input-aviso-texto" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-2.5 text-white"></textarea>
+      </div>
+
+      <label class="flex items-center gap-2 text-slate-200 cursor-pointer">
+        <input id="input-aviso-ativo" type="checkbox" class="accent-amber-400" />
+        <span>Exibir aviso piscante para os usuários no mapa</span>
+      </label>
+
+      <div class="flex flex-wrap justify-between gap-2 pt-2">
+        <button type="button" onclick="excluirAvisoExperimental()" class="px-3.5 py-2 bg-red-950 hover:bg-red-900 border border-red-700 text-red-200 rounded-lg font-bold">
+          Excluir / Ocultar Aviso
+        </button>
+        <div class="flex gap-2">
+          <button type="button" onclick="fecharModalAvisoExperimental()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg font-semibold">Cancelar</button>
+          <button type="button" onclick="salvarAvisoExperimental()" class="px-5 py-2 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg font-bold">Salvar Aviso</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Principal: Cadastro / Edição de Área -->
+  <div id="modal-parcel" class="hidden fixed inset-0 z-[1000] bg-black/75 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-4xl max-h-[92vh] overflow-y-auto p-6 space-y-4 shadow-2xl">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <h3 id="modal-parcel-title" class="text-base font-bold text-amber-400">Cadastrar Área na Camada</h3>
+          <p id="modal-parcel-subtitle" class="text-[11px] text-slate-400">Escolha a camada, informe a identificação e salve no mapa.</p>
+        </div>
+        <button onclick="fecharModalTerreno()" class="text-slate-400 hover:text-white text-xl">&times;</button>
+      </div>
+
+      <input type="hidden" id="p-id" />
+      <div class="grid md:grid-cols-4 gap-3 text-xs">
+        <div>
+          <label class="block text-slate-400 mb-1">Camada Selecionada *</label>
+          <select id="p-layer" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white font-semibold"></select>
+        </div>
+        <div>
+          <label class="block text-slate-400 mb-1">Número / Código do Lote *</label>
+          <input id="p-code" type="text" placeholder="Ex.: LT 01 / LOTE-03" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-slate-400 mb-1">Endereço e Número do Lote (visível no mapa) *</label>
+          <input id="p-title" type="text" placeholder="Ex.: QS 423 CJ I LT 1 ou Rua das Flores, 120" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+        <div class="md:col-span-4">
+          <label class="block text-slate-400 mb-1">Proprietário / Matrícula / Processo / Projeto</label>
+          <input id="p-owner" type="text" placeholder="Ex.: Matrícula 12345 / Projeto URB 052/1990" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-white" />
+        </div>
+      </div>
+
+      <!-- Tabela de Vértices -->
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3 text-xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div class="font-bold text-amber-400">Vértices, Coordenadas, Elevações, Medidas e Azimutes</div>
+            <div class="text-[11px] text-slate-400">Preenchido automaticamente pelo GeoColetor ou editável manualmente vértice a vértice.</div>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" onclick="adicionarVerticeRapido()" class="px-3 py-1.5 bg-amber-400 text-slate-950 rounded-lg font-bold hover:bg-amber-300">
+              + Adicionar Vértice Manual
+            </button>
+            <button type="button" onclick="limparTodosVertices()" class="px-3 py-1.5 bg-slate-800 text-slate-300 rounded-lg font-semibold hover:bg-slate-700">
+              Limpar Vértices
+            </button>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-800 text-slate-400 text-[11px]">
+                <th class="py-2 px-2">Ponto</th>
+                <th class="py-2 px-2">Latitude</th>
+                <th class="py-2 px-2">Longitude</th>
+                <th class="py-2 px-2">Elevação (m)</th>
+                <th class="py-2 px-2">Lado (m)</th>
+                <th class="py-2 px-2">Azimute</th>
+                <th class="py-2 px-2 text-center">Editar</th>
+                <th class="py-2 px-2 text-center">Apagar</th>
+              </tr>
+            </thead>
+            <tbody id="vertices-tbody" class="divide-y divide-slate-800/70"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5 text-xs">
+        <div class="font-bold text-amber-400">Dimensões do Terreno</div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+          <div>
+            <label class="block text-slate-400 mb-1">Área (m²)</label>
+            <input id="p-area" type="text" placeholder="Ex.: 450,0000 m²" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Perímetro (m)</label>
+            <input id="p-perim" type="text" placeholder="Ex.: 90,0000 m" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Testada / Frente</label>
+            <input id="p-front-dim" type="text" placeholder="Ex.: 15,0000 m" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Profundidade / Fundo</label>
+            <input id="p-depth-dim" type="text" placeholder="Ex.: 30,0000 m" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5 text-xs">
+        <div class="font-bold text-amber-400">Confrontações / Limites / Ruas que Fazem Extrema</div>
+        <div class="grid md:grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-slate-400 mb-1">Frente</label>
+            <input id="p-est-frente" type="text" placeholder="Ex.: Rua / Avenida confrontante" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Fundo</label>
+            <input id="p-est-fundo" type="text" placeholder="Ex.: Terreno / Lote / Rua ao fundo" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Lateral Direita</label>
+            <input id="p-est-direita" type="text" placeholder="Ex.: Lote / Rua à direita" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Lateral Esquerda</label>
+            <input id="p-est-esquerda" type="text" placeholder="Ex.: Lote / Rua à esquerda" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+        </div>
+      </div>
+
+      <!-- Parâmetros Urbanísticos e Afastamentos para Certidão -->
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5 text-xs">
+        <div class="font-bold text-amber-400">Normas, Parâmetros Urbanísticos e Afastamentos (Certidão)</div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+          <div>
+            <label class="block text-slate-400 mb-1">Norma Vigente</label>
+            <input id="p-urb-norma" type="text" placeholder="Ex.: LC 948/2019 / Plano Diretor" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Uso / Zoneamento (UOS)</label>
+            <input id="p-urb-uos" type="text" placeholder="Ex.: Residencial / Misto / CSIIR 2" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Taxa de Ocupação (%)</label>
+            <input id="p-urb-to" type="text" placeholder="Ex.: 70% / 80%" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Coef. Aproveitamento Máx.</label>
+            <input id="p-urb-ca" type="text" placeholder="Ex.: 2.0 / 3.0" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Altura Máxima (m)</label>
+            <input id="p-urb-altura" type="text" placeholder="Ex.: 12,00 m / 15,50 m" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Afast. Frontal (m)</label>
+            <input id="p-urb-af-frente" type="text" placeholder="Ex.: 3,00 m ou Não exigido" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Afast. Fundo (m)</label>
+            <input id="p-urb-af-fundo" type="text" placeholder="Ex.: 1,50 m" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">Afast. Laterais Dir./Esq. (m)</label>
+            <input id="p-urb-af-lat" type="text" placeholder="Ex.: 1,50 m / 1,50 m" class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5 text-xs">
+        <div class="font-bold text-amber-400">Descrição / Observações Gerais da Área</div>
+        <textarea id="p-description" rows="2" placeholder="Descreva características da área, implantação, acesso, restrições..." class="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5"></textarea>
+      </div>
+
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-amber-400">Informações Complementares (Campos Futuros)</span>
+          <button type="button" onclick="adicionarLinhaCampoExtra()" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-amber-300 rounded font-semibold">
+            + Adicionar Campo
+          </button>
+        </div>
+        <div id="extra-fields-container" class="space-y-2"></div>
+      </div>
+
+      <div class="flex justify-end gap-3 pt-2">
+        <button type="button" onclick="fecharModalTerreno()" class="px-4 py-2 bg-slate-800 text-slate-300 rounded-lg text-xs font-semibold">Cancelar</button>
+        <button type="button" onclick="salvarTerreno()" class="px-5 py-2 bg-amber-400 text-slate-950 rounded-lg text-xs font-bold hover:bg-amber-300">Salvar Área no Mapa</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Coordenadas do Vértice Manual -->
+  <div id="modal-vertice" class="hidden fixed inset-0 z-[1100] bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-xl p-6 space-y-4 shadow-2xl text-xs">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h4 id="modal-vertice-title" class="text-base font-bold text-sky-400">Coordenadas do Vértice</h4>
+        <button type="button" onclick="limparModalVertice()" class="px-3 py-1 bg-slate-700 hover:bg-slate-600 text-white rounded text-xs">Limpar dados do Vértice</button>
+      </div>
+
+      <div class="space-y-2">
+        <div class="font-semibold text-slate-200">Latitude</div>
+        <div class="grid grid-cols-4 gap-2">
+          <input id="v-lat-deg" type="number" step="1" placeholder="Graus" oninput="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+          <input id="v-lat-min" type="number" step="1" min="0" max="59" placeholder="Minutos" oninput="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+          <input id="v-lat-sec" type="number" step="any" min="0" max="59.9999" placeholder="0,0000 Seg." oninput="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+          <select id="v-lat-dir" onchange="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white">
+            <option value="S">S (Sul)</option>
+            <option value="N">N (Norte)</option>
+          </select>
+        </div>
+        <div class="text-[11px] text-slate-400">Ou decimal direto: <input id="v-lat-dec" type="number" step="any" placeholder="-12.416944" oninput="sincronizarGMSDoDecimal('lat')" class="ml-1 w-40 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white" /></div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="font-semibold text-slate-200">Longitude</div>
+        <div class="grid grid-cols-4 gap-2">
+          <input id="v-lng-deg" type="number" step="1" placeholder="Graus" oninput="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+          <input id="v-lng-min" type="number" step="1" min="0" max="59" placeholder="Minutos" oninput="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+          <input id="v-lng-sec" type="number" step="any" min="0" max="59.9999" placeholder="0,0000 Seg." oninput="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+          <select id="v-lng-dir" onchange="sincronizarDecimalDoGMS()" class="bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white">
+            <option value="W">W (Oeste)</option>
+            <option value="E">E (Leste)</option>
+          </select>
+        </div>
+        <div class="text-[11px] text-slate-400">Ou decimal direto: <input id="v-lng-dec" type="number" step="any" placeholder="-41.771944" oninput="sincronizarGMSDoDecimal('lng')" class="ml-1 w-40 bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white" /></div>
+      </div>
+
+      <div class="grid grid-cols-3 gap-3">
+        <div>
+          <label class="block text-slate-300 mb-1">Altitude da base / Elevação (m)</label>
+          <input id="v-base" type="number" step="any" value="0" oninput="calcularTopoVertice()" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">Altura (m)</label>
+          <input id="v-height" type="number" step="any" value="0" oninput="calcularTopoVertice()" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">Altitude do topo (m)</label>
+          <input id="v-top" type="text" readonly class="w-full bg-slate-800 border border-slate-700 rounded px-2.5 py-2 text-amber-300 font-bold" />
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-slate-300 mb-1">Observações do Vértice</label>
+        <input id="v-obs" type="text" placeholder="Ex.: Marco de concreto na esquina da rua" class="w-full bg-slate-950 border border-slate-700 rounded px-2.5 py-2 text-white" />
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" onclick="fecharModalVertice()" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg font-semibold">Fechar</button>
+        <button type="button" onclick="confirmarVerticeModal()" class="px-5 py-2 bg-sky-500 hover:bg-sky-400 text-slate-950 rounded-lg font-bold">Salvar Vértice</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Adicionar Novo Município -->
+  <div id="modal-city" class="hidden fixed inset-0 z-[1000] bg-black/75 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 space-y-4">
+      <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+        <h3 class="font-bold text-amber-400 text-sm">Adicionar Novo Município (Malha IBGE)</h3>
+        <button onclick="document.getElementById('modal-city').classList.add('hidden')" class="text-slate-400 hover:text-white">&times;</button>
+      </div>
+      <div class="space-y-3 text-xs">
+        <input id="c-ibge" type="text" placeholder="Código IBGE 7 dígitos (ex.: 2927408)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        <input id="c-name" type="text" placeholder="Nome do Município" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        <input id="c-uf" type="text" maxlength="2" placeholder="UF (ex.: BA)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 uppercase" />
+        <div class="grid grid-cols-2 gap-2">
+          <input id="c-lat" type="number" step="any" placeholder="Latitude centro (ex.: -12.97)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+          <input id="c-lng" type="number" step="any" placeholder="Longitude centro (ex.: -38.50)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+        </div>
+        <button type="button" onclick="salvarNovaCidade()" class="w-full bg-amber-400 text-slate-950 font-bold py-2 rounded-lg">Cadastrar Município</button>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+
+  <script id="cities-data" type="application/json">{{ cities | tojson }}</script>
+  <script>
+    const IS_ADMIN = {{ "true" if is_admin else "false" }};
+    const CITIES = JSON.parse(document.getElementById("cities-data").textContent || "[]");
+
+    // --- AVISO EXPERIMENTAL PISCANDO ---
+    const AVISO_STORAGE_KEY = "geomapas_aviso_experimental_v1";
+    const AVISO_PADRAO = {
+      ativo: true,
+      texto: "AVISO: Todas as informações constantes nos lotes são de caráter experimental e não retratam a realidade das medidas reais do lote."
+    };
+
+    function obterConfigAviso() {
+      try {
+        const raw = localStorage.getItem(AVISO_STORAGE_KEY);
+        if (!raw) return { ...AVISO_PADRAO };
+        const parsed = JSON.parse(raw);
+        return {
+          ativo: parsed.ativo !== undefined ? Boolean(parsed.ativo) : true,
+          texto: typeof parsed.texto === "string" ? parsed.texto : AVISO_PADRAO.texto
+        };
+      } catch {
+        return { ...AVISO_PADRAO };
+      }
+    }
+
+    function aplicarAvisoNaTela() {
+      const cfg = obterConfigAviso();
+      const banner = document.getElementById("banner-aviso-experimental");
+      const textoEl = document.getElementById("texto-aviso-experimental");
+      if (!banner || !textoEl) return;
+      textoEl.textContent = cfg.texto || AVISO_PADRAO.texto;
+      if (cfg.ativo && (cfg.texto || "").trim().length > 0) {
+        banner.classList.remove("hidden");
+      } else {
+        banner.classList.add("hidden");
+      }
+    }
+
+    function abrirModalAvisoExperimental() {
+      const cfg = obterConfigAviso();
+      document.getElementById("input-aviso-texto").value = cfg.texto || AVISO_PADRAO.texto;
+      document.getElementById("input-aviso-ativo").checked = cfg.ativo;
+      document.getElementById("modal-aviso").classList.remove("hidden");
+    }
+
+    function fecharModalAvisoExperimental() {
+      document.getElementById("modal-aviso").classList.add("hidden");
+    }
+
+    function salvarAvisoExperimental() {
+      const texto = document.getElementById("input-aviso-texto").value.trim() || AVISO_PADRAO.texto;
+      const ativo = document.getElementById("input-aviso-ativo").checked;
+      localStorage.setItem(AVISO_STORAGE_KEY, JSON.stringify({ ativo, texto }));
+      aplicarAvisoNaTela();
+      fecharModalAvisoExperimental();
+    }
+
+    function excluirAvisoExperimental() {
+      if (!confirm("Deseja excluir/ocultar o aviso piscante para os usuários?")) return;
+      const texto = document.getElementById("input-aviso-texto").value.trim() || AVISO_PADRAO.texto;
+      localStorage.setItem(AVISO_STORAGE_KEY, JSON.stringify({ ativo: false, texto }));
+      aplicarAvisoNaTela();
+      fecharModalAvisoExperimental();
+    }
+
+    aplicarAvisoNaTela();
+
+    const map = L.map("map", { zoomControl: true, minZoom: 4, maxZoom: 23 }).setView([-15.793889, -47.882778], 10);
+
+    const baseLayers = {
+      satelite: L.tileLayer("https://mt1.google.com/vt/lyrs=s&x={x}&y={y}&z={z}", {
+        attribution: "Satélite • GeOOliveira GEOMapas", maxNativeZoom: 21, maxZoom: 23
+      }),
+      satelite_arcgis: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        attribution: "Esri World Imagery • GeOOliveira GEOMapas", maxNativeZoom: 17, maxZoom: 23
+      }),
+      satelite_hibrido: L.tileLayer("https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}", {
+        attribution: "Satélite + Ruas • GeOOliveira GEOMapas", maxNativeZoom: 21, maxZoom: 23
+      }),
+      ruas: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "OpenStreetMap • GeOOliveira GEOMapas", maxNativeZoom: 19, maxZoom: 23
+      })
+    };
+    baseLayers.satelite.addTo(map);
+
+    function atualizarBarraCoords(latlng) {
+      document.getElementById("coords-bar").textContent =
+        `Lat: ${latlng.lat.toFixed(6)} | Lng: ${latlng.lng.toFixed(6)} • Zoom: ${map.getZoom()}`;
+    }
+    map.on("mousemove", (e) => atualizarBarraCoords(e.latlng));
+    map.on("zoomend", () => {
+      atualizarBarraCoords(map.getCenter());
+      redesenharPontosRuaCalcada();
+      redesenharRuasCalcadasSalvas();
+      atualizarRotulosDentroDosLotes();
+    });
+    map.on("moveend", () => {
+      atualizarRotulosDentroDosLotes();
+    });
+
+    function trocarMapaBase(tipo) {
+      Object.values(baseLayers).forEach(l => map.removeLayer(l));
+      (baseLayers[tipo] || baseLayers.satelite).addTo(map);
+    }
+
+    let currentCityCode = null;
+    let boundaryLayer = null;
+    let maskLayer = null;
+    let currentLayers = [];
+    let currentParcels = [];
+    let layerGroups = {};
+    let lotLabelMarkers = [];
+    let pendingGeometry = null;
+    let verticesList = [];
+    let editingVertexIndex = null;
+    let activeDrawerParcel = null;
+    let coletorLoteSelecionadoId = null;
+    let contadorPontoCompartilhado = 1;
+
+    // --- ESTADO DE RUA / CALÇADA E CURVAS ---
+    let pontosRuaCalcada = [];
+    let trechosRuaCurvos = new Set();
+    let trechoRuaSelecionado = null;
+    let indicePontoRuaSelecionado = null;
+    let indiceAncoraContinuacaoRua = null;
+    let modoRuaCalcada = false;
+    let aguardandoCliqueContinuacaoRua = false;
+    let trechosLoteCurvos = new Set();
+    let trechoLoteSelecionado = null;
+
+    const streetLayer = L.layerGroup().addTo(map);
+    const savedStreetsLayer = L.layerGroup().addTo(map);
+    let streetPolyLayer = null;
+
+    // --- FUNÇÕES GEODÉSICAS & UTM DE ALTA PRECISÃO (SIRGAS 2000) ---
+    function decimalParaDMS(valor) {
+      const sinal = valor < 0 ? "-" : "";
+      const absVal = Math.abs(valor);
+      const graus = Math.floor(absVal);
+      const minFloat = (absVal - graus) * 60.0;
+      const minutos = Math.floor(minFloat);
+      const segundos = (minFloat - minutos) * 60.0;
+      return `${sinal}${graus}°${String(minutos).padStart(2, "0")}’${segundos.toFixed(4).padStart(7, "0")}”`;
+    }
+
+    function azimuteParaDMS(azDeg) {
+      const az = ((azDeg % 360.0) + 360.0) % 360.0;
+      const graus = Math.floor(az);
+      const minFloat = (az - graus) * 60.0;
+      const minutos = Math.floor(minFloat);
+      const segundos = (minFloat - minutos) * 60.0;
+      return `${String(graus).padStart(3, "0")}°${String(minutos).padStart(2, "0")}’${segundos.toFixed(3).padStart(6, "0")}”`;
+    }
+
+    function latLngParaUTM(lat, lng) {
+      const a = 6378137.0;
+      const f = 1 / 298.257222101;
+      const e2 = 2 * f - f * f;
+      const ep2 = e2 / (1 - e2);
+      const k0 = 0.9996;
+
+      const zona = Math.floor((lng + 180.0) / 6.0) + 1;
+      const lon0 = ((zona - 1) * 6.0 - 180.0 + 3.0) * Math.PI / 180.0;
+      const phi = lat * Math.PI / 180.0;
+      const lam = lng * Math.PI / 180.0;
+
+      const N = a / Math.sqrt(1 - e2 * Math.sin(phi) ** 2);
+      const T = Math.tan(phi) ** 2;
+      const C = ep2 * Math.cos(phi) ** 2;
+      const A = Math.cos(phi) * (lam - lon0);
+
+      const M = a * (
+        (1 - e2 / 4 - 3 * e2 ** 2 / 64 - 5 * e2 ** 3 / 256) * phi
+        - (3 * e2 / 8 + 3 * e2 ** 2 / 32 + 45 * e2 ** 3 / 1024) * Math.sin(2 * phi)
+        + (15 * e2 ** 2 / 256 + 45 * e2 ** 3 / 1024) * Math.sin(4 * phi)
+        - (35 * e2 ** 3 / 3072) * Math.sin(6 * phi)
+      );
+
+      const easting = 500000.0 + k0 * N * (
+        A + (1 - T + C) * A ** 3 / 6
+        + (5 - 18 * T + T ** 2 + 72 * C - 58 * ep2) * A ** 5 / 120
+      );
+
+      let northing = k0 * (
+        M + N * Math.tan(phi) * (
+          A ** 2 / 2
+          + (5 - T + 9 * C + 4 * C ** 2) * A ** 4 / 24
+          + (61 - 58 * T + T ** 2 + 600 * C - 330 * ep2) * A ** 6 / 720
+        )
+      );
+      if (lat < 0) northing += 10000000.0;
+
+      return { x: easting, y: northing, zona: `${zona}${lat < 0 ? "S" : "N"}` };
+    }
+
+    function garantirSentidoHorario(pts) {
+      if (pts.length < 3) return pts;
+      let area2 = 0;
+      for (let i = 0; i < pts.length; i++) {
+        const j = (i + 1) % pts.length;
+        area2 += pts[i].x * pts[j].y - pts[j].x * pts[i].y;
+      }
+      if (area2 > 0) {
+        return [pts[0], ...pts.slice(1).reverse()];
+      }
+      return pts;
+    }
+
+    async function consultarElevacoesPontos(pts) {
+      const locs = pts.map(p => `${Number(p.lat).toFixed(6)},${Number(p.lng).toFixed(6)}`).join("|");
+      const urls = [
+        `https://api.opentopodata.org/v1/mapzen?locations=${encodeURIComponent(locs)}`,
+        `https://api.opentopodata.org/v1/srtm30m?locations=${encodeURIComponent(locs)}`
+      ];
+      for (const u of urls) {
+        try {
+          const r = await fetch(u);
+          const data = await r.json();
+          if (data && data.status === "OK" && Array.isArray(data.results) && data.results.length === pts.length) {
+            return data.results.map(item => Number(item.elevation || 0));
+          }
+        } catch {}
+      }
+      try {
+        const lats = pts.map(p => Number(p.lat).toFixed(6)).join(",");
+        const lngs = pts.map(p => Number(p.lng).toFixed(6)).join(",");
+        const r2 = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lngs}`);
+        const d2 = await r2.json();
+        if (d2 && Array.isArray(d2.elevation) && d2.elevation.length === pts.length) {
+          return d2.elevation.map(v => Number(v || 0));
+        }
+      } catch {}
+      return pts.map(() => 0);
+    }
+
+    function calcularDadosCompletosPoligono(ptsInput, elevacoes = null, forcarHorario = true) {
+      const basePts = ptsInput.map((p, i) => {
+        const utm = latLngParaUTM(Number(p.lat), Number(p.lng));
+        return {
+          lat: Number(p.lat),
+          lng: Number(p.lng),
+          x: utm.x,
+          y: utm.y,
+          zona: utm.zona,
+          sharedId: p.sharedId || null,
+          elevacao: elevacoes ? Number(elevacoes[i] || 0) : Number(p.base || p.elevacao || 0),
+          obs: p.obs || ""
+        };
+      });
+
+      const ordenados = forcarHorario ? garantirSentidoHorario(basePts) : basePts;
+      const n = ordenados.length;
+      let somaArea = 0;
+      let perimetro = 0;
+
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n;
+        somaArea += ordenados[i].x * ordenados[j].y - ordenados[j].x * ordenados[i].y;
+      }
+      const areaM2 = Math.abs(somaArea) / 2.0;
+
+      const verticesCalculados = ordenados.map((atual, i) => {
+        const prox = ordenados[(i + 1) % n];
+        const dx = prox.x - atual.x;
+        const dy = prox.y - atual.y;
+        const dist = Math.hypot(dx, dy);
+        perimetro += dist;
+        const azDeg = ((Math.atan2(dx, dy) * 180.0 / Math.PI) + 360.0) % 360.0;
+
+        return {
+          ref: i + 1,
+          lat: Number(atual.lat.toFixed(6)),
+          lng: Number(atual.lng.toFixed(6)),
+          sharedId: atual.sharedId || null,
+          lon_dms: decimalParaDMS(atual.lng),
+          lat_dms: decimalParaDMS(atual.lat),
+          x: Number(atual.x.toFixed(4)),
+          y: Number(atual.y.toFixed(4)),
+          zona: atual.zona,
+          base: Number(atual.elevacao.toFixed(4)),
+          height: 0,
+          top: Number(atual.elevacao.toFixed(4)),
+          distancia_m: Number(dist.toFixed(4)),
+          azimute_deg: Number(azDeg.toFixed(6)),
+          azimute_dms: azimuteParaDMS(azDeg),
+          obs: atual.obs || ""
+        };
+      });
+
+      return {
+        vertices: verticesCalculados,
+        areaM2: Number(areaM2.toFixed(4)),
+        perimetroM: Number(perimetro.toFixed(4))
+      };
+    }
+
+    // --- CURVAS DE TRECHO E RUA / CALÇADA ---
+    function gerarTrechoCurvoEntrePontos(a, b, fechado = false, ptsRef = []) {
+      const dLat = b.lat - a.lat;
+      const dLng = b.lng - a.lng;
+      const comp = Math.hypot(dLat, dLng);
+      if (comp < 1e-12) return [[a.lat, a.lng], [b.lat, b.lng]];
+
+      const midLat = (a.lat + b.lat) / 2;
+      const midLng = (a.lng + b.lng) / 2;
+
+      let nLat = -dLng / comp;
+      let nLng = dLat / comp;
+
+      if (fechado && ptsRef.length >= 3) {
+        const cLat = ptsRef.reduce((acc, p) => acc + p.lat, 0) / ptsRef.length;
+        const cLng = ptsRef.reduce((acc, p) => acc + p.lng, 0) / ptsRef.length;
+        const vecOutLat = midLat - cLat;
+        const vecOutLng = midLng - cLng;
+        if (vecOutLat * nLat + vecOutLng * nLng < 0) {
+          nLat = -nLat;
+          nLng = -nLng;
+        }
+      }
+
+      const sagita = Math.max(comp * 0.22, 0.000018);
+      const ctrlLat = midLat + nLat * sagita;
+      const ctrlLng = midLng + nLng * sagita;
+
+      const passos = 16;
+      const ptsCurva = [[a.lat, a.lng]];
+      for (let s = 1; s < passos; s++) {
+        const t = s / passos;
+        const u = 1 - t;
+        ptsCurva.push([
+          u * u * a.lat + 2 * u * t * ctrlLat + t * t * b.lat,
+          u * u * a.lng + 2 * u * t * ctrlLng + t * t * b.lng
+        ]);
+      }
+      ptsCurva.push([b.lat, b.lng]);
+      return ptsCurva;
+    }
+
+    function gerarCaminhoComTrechosCurvos(pts, setCurvos, fechado = false) {
+      if (!pts || pts.length === 0) return [];
+      if (pts.length === 1) return [[pts[0].lat, pts[0].lng]];
+
+      const totalSeg = fechado ? pts.length : pts.length - 1;
+      const caminho = [[pts[0].lat, pts[0].lng]];
+
+      for (let i = 0; i < totalSeg; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        if (setCurvos && setCurvos.has(i)) {
+          const sub = gerarTrechoCurvoEntrePontos(a, b, fechado, pts);
+          for (let k = 1; k < sub.length; k++) caminho.push(sub[k]);
+        } else {
+          caminho.push([b.lat, b.lng]);
+        }
+      }
+      return caminho;
+    }
+
+    function alternarModoRuaCalcada() {
+      modoRuaCalcada = !modoRuaCalcada;
+      const btn = document.getElementById("btnModoRua");
+      if (!btn) return;
+      if (modoRuaCalcada) {
+        btn.classList.add("btn-modo-ativo");
+        document.getElementById("map").classList.add("coletor-cursor");
+      } else {
+        btn.classList.remove("btn-modo-ativo");
+        if (!modoColetorAtivo) document.getElementById("map").classList.remove("coletor-cursor");
+        aguardandoCliqueContinuacaoRua = false;
+        document.getElementById("btnContinuarRua")?.classList.remove("btn-toggle-on");
+      }
+      atualizarBotaoCurvaTrecho();
+    }
+
+    function atualizarBotaoCurvaTrecho() {
+      const btn = document.getElementById("btnCurvaRua");
+      if (!btn) return;
+      if (modoRuaCalcada) {
+        if (trechoRuaSelecionado !== null && trechosRuaCurvos.has(trechoRuaSelecionado)) {
+          btn.classList.add("btn-toggle-on");
+        } else {
+          btn.classList.remove("btn-toggle-on");
+        }
+      } else {
+        if (trechoLoteSelecionado !== null && trechosLoteCurvos.has(trechoLoteSelecionado)) {
+          btn.classList.add("btn-toggle-on");
+        } else {
+          btn.classList.remove("btn-toggle-on");
+        }
+      }
+    }
+
+    function alternarCurvaTrechoSelecionado() {
+      if (modoRuaCalcada) {
+        if (pontosRuaCalcada.length < 2) {
+          alert("Marque pelo menos 2 pontos de rua/calçada para formar um trecho.");
+          return;
+        }
+        let idxSeg = trechoRuaSelecionado;
+        if (idxSeg === null || idxSeg < 0 || idxSeg >= pontosRuaCalcada.length - 1) {
+          idxSeg = pontosRuaCalcada.length - 2;
+          trechoRuaSelecionado = idxSeg;
+        }
+        if (trechosRuaCurvos.has(idxSeg)) trechosRuaCurvos.delete(idxSeg);
+        else trechosRuaCurvos.add(idxSeg);
+        atualizarBotaoCurvaTrecho();
+        redesenharPontosRuaCalcada();
+        return;
+      }
+
+      if (coletorPontos.length < 2) {
+        alert("Marque pelo menos 2 pontos no coletor para selecionar um lado.");
+        return;
+      }
+      let idxLado = trechoLoteSelecionado;
+      if (idxLado === null || idxLado < 0 || idxLado >= coletorPontos.length - 1) {
+        idxLado = coletorPontos.length - 2;
+        trechoLoteSelecionado = idxLado;
+      }
+      if (trechosLoteCurvos.has(idxLado)) trechosLoteCurvos.delete(idxLado);
+      else trechosLoteCurvos.add(idxLado);
+      atualizarBotaoCurvaTrecho();
+      redesenharGeoColetor();
+    }
+
+    function alternarContinuarRua() {
+      if (pontosRuaCalcada.length === 0) {
+        alert("Marque pelo menos um ponto de rua/calçada primeiro.");
+        return;
+      }
+      aguardandoCliqueContinuacaoRua = !aguardandoCliqueContinuacaoRua;
+      const btn = document.getElementById("btnContinuarRua");
+      if (aguardandoCliqueContinuacaoRua) btn?.classList.add("btn-toggle-on");
+      else btn?.classList.remove("btn-toggle-on");
+    }
+
+    function apagarPontoRuaSelecionado() {
+      if (pontosRuaCalcada.length === 0) return;
+      const idxAlvo = (indicePontoRuaSelecionado !== null && indicePontoRuaSelecionado < pontosRuaCalcada.length)
+        ? indicePontoRuaSelecionado
+        : pontosRuaCalcada.length - 1;
+      pontosRuaCalcada.splice(idxAlvo, 1);
+      trechosRuaCurvos.clear();
+      trechoRuaSelecionado = pontosRuaCalcada.length >= 2 ? pontosRuaCalcada.length - 2 : null;
+      indicePontoRuaSelecionado = pontosRuaCalcada.length > 0 ? pontosRuaCalcada.length - 1 : null;
+      if (indiceAncoraContinuacaoRua !== null && indiceAncoraContinuacaoRua >= pontosRuaCalcada.length) {
+        indiceAncoraContinuacaoRua = pontosRuaCalcada.length > 0 ? pontosRuaCalcada.length - 1 : null;
+      }
+      atualizarBotaoCurvaTrecho();
+      redesenharPontosRuaCalcada();
+    }
+
+    function redesenharPontosRuaCalcada() {
+      streetLayer.clearLayers();
+      if (streetPolyLayer) {
+        map.removeLayer(streetPolyLayer);
+        streetPolyLayer = null;
+      }
+      if (!document.getElementById("toggle-ruas-calcadas")?.checked) return;
+
+      const z = map.getZoom();
+      const pinSize = Math.max(8, Math.min(13, Math.round(9 + (z - 17) * 1.2)));
+      const fontPx = Math.max(9.5, Math.min(13, 10.5 + (z - 17) * 1.0));
+
+      if (pontosRuaCalcada.length >= 2) {
+        const latlngsRua = gerarCaminhoComTrechosCurvos(pontosRuaCalcada, trechosRuaCurvos, false);
+        streetPolyLayer = L.polyline(latlngsRua, { interactive: false, color: "#eab308", weight: 4.5 }).addTo(map);
+
+        for (let i = 0; i < pontosRuaCalcada.length - 1; i++) {
+          const pA = pontosRuaCalcada[i];
+          const pB = pontosRuaCalcada[i + 1];
+          const isSelSeg = (i === trechoRuaSelecionado);
+          const isCurvoSeg = trechosRuaCurvos.has(i);
+
+          const segLine = L.polyline(
+            [[pA.lat, pA.lng], [pB.lat, pB.lng]],
+            {
+              color: isSelSeg ? "#38bdf8" : (isCurvoSeg ? "#f97316" : "#eab308"),
+              weight: isSelSeg ? 7 : 5,
+              opacity: isSelSeg ? 0.95 : 0.45,
+              dashArray: isSelSeg ? "6, 4" : null
+            }
+          );
+          segLine.on("click", (ev) => {
+            L.DomEvent.stopPropagation(ev);
+            trechoRuaSelecionado = i;
+            atualizarBotaoCurvaTrecho();
+            redesenharPontosRuaCalcada();
+          });
+          segLine.addTo(streetLayer);
+        }
+      }
+
+      pontosRuaCalcada.forEach((p, idx) => {
+        const isAncora = idx === indiceAncoraContinuacaoRua;
+        const isSel = idx === indicePontoRuaSelecionado;
+        const classePin = isAncora ? "street-pin ativo-continuidade" : "street-pin";
+
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="${classePin}" style="width:${pinSize}px; height:${pinSize}px;" title="Ponto Rua/Calçada #${idx + 1}"></div>`,
+          iconSize: [pinSize, pinSize],
+          iconAnchor: [pinSize / 2, pinSize / 2]
+        });
+
+        const m = L.marker([p.lat, p.lng], { icon, draggable: true, zIndexOffset: 650 });
+        m.on("click", (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          indicePontoRuaSelecionado = idx;
+          indiceAncoraContinuacaoRua = idx;
+          aguardandoCliqueContinuacaoRua = false;
+          document.getElementById("btnContinuarRua")?.classList.remove("btn-toggle-on");
+          redesenharPontosRuaCalcada();
+        });
+        m.on("contextmenu", (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          indicePontoRuaSelecionado = idx;
+          apagarPontoRuaSelecionado();
+        });
+        m.on("drag", (ev) => {
+          const pos = ev.target.getLatLng();
+          pontosRuaCalcada[idx] = { lat: pos.lat, lng: pos.lng };
+          if (streetPolyLayer) {
+            streetPolyLayer.setLatLngs(gerarCaminhoComTrechosCurvos(pontosRuaCalcada, trechosRuaCurvos, false));
+          }
+        });
+        m.on("dragend", () => redesenharPontosRuaCalcada());
+        m.addTo(streetLayer);
+
+        if (z >= 18 && (isSel || isAncora)) {
+          L.marker([p.lat, p.lng], {
+            interactive: false,
+            zIndexOffset: 640,
+            icon: L.divIcon({
+              className: "",
+              html: `<div class="street-coord-label" style="font-size:${fontPx.toFixed(1)}px;">${p.lng.toFixed(6)} / ${p.lat.toFixed(6)}</div>`,
+              iconSize: [148, 18],
+              iconAnchor: [-6, 9]
+            })
+          }).addTo(streetLayer);
+        }
+      });
+    }
+
+    function redesenharRuasCalcadasSalvas() {
+      savedStreetsLayer.clearLayers();
+      if (!document.getElementById("toggle-ruas-calcadas")?.checked) return;
+
+      currentParcels.forEach((p) => {
+        const extras = p.extra_fields || {};
+        const ptsRua = Array.isArray(extras._rua_calcada_pts) ? extras._rua_calcada_pts : [];
+        if (ptsRua.length >= 2) {
+          const curvos = new Set(Array.isArray(extras._rua_calcada_curvos) ? extras._rua_calcada_curvos : []);
+          const caminho = gerarCaminhoComTrechosCurvos(ptsRua, curvos, false);
+          L.polyline(caminho, {
+            color: "#eab308",
+            weight: 3.5,
+            opacity: 0.9,
+            dashArray: "6, 4",
+            interactive: false
+          }).addTo(savedStreetsLayer);
+        }
+      });
+    }
+
+    // --- PONTOS COINCIDENTES / COMPARTILHADOS ENTRE LOTES ---
+    function obterMapaPontosCompartilhados() {
+      const mapaShared = new Map();
+      currentParcels.forEach((p) => {
+        const extras = p.extra_fields || {};
+        let verts = Array.isArray(extras._vertices) ? extras._vertices : [];
+        if (!verts.length && p.geometry && p.geometry.coordinates && p.geometry.coordinates[0]) {
+          verts = p.geometry.coordinates[0].slice(0, -1).map((c, idx) => ({
+            ref: idx + 1,
+            lat: Number(c[1]),
+            lng: Number(c[0]),
+            sharedId: `PT-AUTO-${p.id}-${idx + 1}`
+          }));
+        }
+        verts.forEach((pt) => {
+          if (pt.lat === undefined || pt.lng === undefined) return;
+          if (!pt.sharedId) {
+            pt.sharedId = "PT-SHARED-" + (contadorPontoCompartilhado++);
+          }
+          const latNum = Number(Number(pt.lat).toFixed(6));
+          const lngNum = Number(Number(pt.lng).toFixed(6));
+          if (!mapaShared.has(pt.sharedId)) {
+            mapaShared.set(pt.sharedId, {
+              lat: latNum,
+              lng: lngNum,
+              x: pt.x,
+              y: pt.y,
+              base: pt.base || 0,
+              sharedId: pt.sharedId,
+              lotes: [`${p.code || ""} ${p.title || ""}`.trim()]
+            });
+          } else {
+            const atual = mapaShared.get(pt.sharedId);
+            const rotulo = `${p.code || ""} ${p.title || ""}`.trim();
+            if (!atual.lotes.includes(rotulo)) atual.lotes.push(rotulo);
+          }
+        });
+      });
+      return mapaShared;
+    }
+
+    function encontrarPontoSnapProximo(latlng, raioPx = 18) {
+      const ptClique = map.latLngToContainerPoint(latlng);
+      const mapaShared = obterMapaPontosCompartilhados();
+      let melhor = null;
+      let menorDist = raioPx;
+
+      mapaShared.forEach((info) => {
+        const pTela = map.latLngToContainerPoint([info.lat, info.lng]);
+        const d = Math.hypot(ptClique.x - pTela.x, ptClique.y - pTela.y);
+        if (d <= menorDist) {
+          menorDist = d;
+          melhor = { ...info };
+        }
+      });
+      return melhor;
+    }
+
+    function encontrarPontoNaLinhaDeLoteSalvo(latlng, toleranciaPx = 10) {
+      const pClick = map.latLngToContainerPoint(latlng);
+      let melhorResultado = null;
+      let menorDistPx = toleranciaPx;
+
+      currentParcels.forEach((p) => {
+        const extras = p.extra_fields || {};
+        let pts = Array.isArray(extras._vertices) ? extras._vertices : [];
+        if (!pts.length && p.geometry && p.geometry.coordinates && p.geometry.coordinates[0]) {
+          pts = p.geometry.coordinates[0].slice(0, -1).map(c => ({ lat: c[1], lng: c[0] }));
+        }
+        for (let i = 0; i < pts.length; i++) {
+          const a = pts[i];
+          const b = pts[(i + 1) % pts.length];
+          const pa = map.latLngToContainerPoint([a.lat, a.lng]);
+          const pb = map.latLngToContainerPoint([b.lat, b.lng]);
+
+          const vx = pb.x - pa.x;
+          const vy = pb.y - pa.y;
+          const len2 = vx * vx + vy * vy;
+          if (len2 < 1e-6) continue;
+
+          let t = ((pClick.x - pa.x) * vx + (pClick.y - pa.y) * vy) / len2;
+          t = Math.max(0.05, Math.min(0.95, t));
+
+          const projX = pa.x + t * vx;
+          const projY = pa.y + t * vy;
+          const distPx = Math.hypot(pClick.x - projX, pClick.y - projY);
+
+          if (distPx <= menorDistPx) {
+            menorDistPx = distPx;
+            const latProj = Number((a.lat + t * (b.lat - a.lat)).toFixed(6));
+            const lngProj = Number((a.lng + t * (b.lng - a.lng)).toFixed(6));
+            melhorResultado = { lat: latProj, lng: lngProj, sharedId: "PT-SHARED-" + (contadorPontoCompartilhado++) };
+          }
+        }
+      });
+      return melhorResultado;
+    }
+
+    // --- MODO GEOCOLETOR DIRETO NO MAPA ---
+    let modoColetorAtivo = false;
+    let coletorPontos = [];
+    let coletorLayerGroup = L.layerGroup().addTo(map);
+    let snapMarkersGroup = L.layerGroup().addTo(map);
+
+    function atualizarEstadoLoteSelecionadoNoColetor() {
+      const lote = currentParcels.find(item => item.id === coletorLoteSelecionadoId) || null;
+      const lbl = document.getElementById("coletor-lote-selecionado-label");
+      const btnEdit = document.getElementById("btn-coletor-editar-lote");
+      const btnDel = document.getElementById("btn-coletor-excluir-lote");
+
+      if (lbl) {
+        lbl.textContent = lote
+          ? `${formatarRotuloMapaLote(lote)}`
+          : "Clique sobre um lote no mapa para selecionar";
+      }
+      if (btnEdit) btnEdit.disabled = !lote;
+      if (btnDel) btnDel.disabled = !lote;
+
+      currentParcels.forEach((item) => {
+        if (!item._leafletLayer || !item._leafletLayer.setStyle) return;
+        const layerObj = currentLayers.find(l => l.id === item.layer_id);
+        const cor = layerObj ? layerObj.color : "#fbbf24";
+        const isSel = lote && item.id === lote.id;
+        item._leafletLayer.setStyle({
+          color: isSel ? "#38bdf8" : cor,
+          weight: isSel ? 4 : 2.5,
+          fillColor: isSel ? "#38bdf8" : cor,
+          fillOpacity: isSel ? 0.36 : 0.28
+        });
+      });
+    }
+
+    function selecionarLoteNoColetor(parcelId) {
+      coletorLoteSelecionadoId = parcelId;
+      atualizarEstadoLoteSelecionadoNoColetor();
+    }
+
+    function popularSelectCamadasColetor() {
+      const selColetor = document.getElementById("coletor-layer-select");
+      if (selColetor) {
+        const atual = selColetor.value;
+        selColetor.innerHTML = currentLayers.map(l =>
+          `<option value="${l.id}">${l.name}</option>`
+        ).join("");
+        if (atual && currentLayers.some(l => String(l.id) === String(atual))) {
+          selColetor.value = atual;
+        }
+      }
+      if (coletorLoteSelecionadoId && !currentParcels.some(p => p.id === coletorLoteSelecionadoId)) {
+        coletorLoteSelecionadoId = null;
+      }
+      atualizarEstadoLoteSelecionadoNoColetor();
+    }
+
+    function editarLoteSelecionadoColetor() {
+      if (!coletorLoteSelecionadoId) return alert("Clique sobre o lote no mapa que deseja editar.");
+      editarTerreno(coletorLoteSelecionadoId);
+    }
+
+    async function excluirLoteSelecionadoColetor() {
+      if (!coletorLoteSelecionadoId) return alert("Clique sobre o lote no mapa que deseja excluir.");
+      await excluirTerreno(coletorLoteSelecionadoId);
+    }
+
+    function desenharPontosSnapColetor() {
+      snapMarkersGroup.clearLayers();
+      if (!modoColetorAtivo) return;
+      const mapaShared = obterMapaPontosCompartilhados();
+      const snapSize = 12;
+      mapaShared.forEach((infoPt) => {
+        const icon = L.divIcon({
+          className: "",
+          html: `<div class="saved-vertex-snap" style="width:${snapSize}px; height:${snapSize}px;" title="Ponto limítrofe (${infoPt.lotes.join(", ")}): clique para usar o mesmo ponto"></div>`,
+          iconSize: [snapSize, snapSize],
+          iconAnchor: [snapSize / 2, snapSize / 2]
+        });
+        const m = L.marker([infoPt.lat, infoPt.lng], { icon, zIndexOffset: 900 });
+        m.on("click", (ev) => {
+          L.DomEvent.stopPropagation(ev);
+          coletorPontos.push({
+            lat: Number(infoPt.lat.toFixed(6)),
+            lng: Number(infoPt.lng.toFixed(6)),
+            sharedId: infoPt.sharedId
+          });
+          if (coletorPontos.length >= 2) {
+            trechoLoteSelecionado = coletorPontos.length - 2;
+            atualizarBotaoCurvaTrecho();
+          }
+          redesenharGeoColetor();
+        });
+        m.addTo(snapMarkersGroup);
+      });
+    }
+
+    function iniciarModoGeoColetor() {
+      if (!currentLayers.length) {
+        alert("Crie pelo menos uma camada antes de coletar uma área.");
+        return;
+      }
+      popularSelectCamadasColetor();
+      modoColetorAtivo = true;
+      coletorPontos = [];
+      trechosLoteCurvos.clear();
+      trechoLoteSelecionado = null;
+      coletorLayerGroup.clearLayers();
+      document.getElementById("map").classList.add("coletor-cursor");
+      document.getElementById("coletor-hud").classList.remove("hidden");
+      document.getElementById("coletor-info").textContent = "Clique nos cantos para demarcar ou clique em um lote para editar/excluir";
+      desenharPontosSnapColetor();
+      atualizarEstadoLoteSelecionadoNoColetor();
+    }
+
+    function cancelarModoGeoColetor() {
+      modoColetorAtivo = false;
+      coletorPontos = [];
+      coletorLoteSelecionadoId = null;
+      trechosLoteCurvos.clear();
+      trechoLoteSelecionado = null;
+      coletorLayerGroup.clearLayers();
+      snapMarkersGroup.clearLayers();
+      if (!modoRuaCalcada) document.getElementById("map").classList.remove("coletor-cursor");
+      document.getElementById("coletor-hud").classList.add("hidden");
+      atualizarEstadoLoteSelecionadoNoColetor();
+    }
+
+    function desfazerPontoColetor() {
+      coletorPontos.pop();
+      trechosLoteCurvos.clear();
+      trechoLoteSelecionado = coletorPontos.length >= 2 ? coletorPontos.length - 2 : null;
+      atualizarBotaoCurvaTrecho();
+      redesenharGeoColetor();
+    }
+
+    function redesenharGeoColetor() {
+      coletorLayerGroup.clearLayers();
+      document.getElementById("coletor-info").textContent =
+        coletorPontos.length === 0
+          ? "Clique nos cantos para demarcar ou clique em um lote para editar/excluir"
+          : `${coletorPontos.length} ponto(s) marcado(s) • Pontos azuis = mesmo ponto limítrofe`;
+
+      if (coletorPontos.length >= 2) {
+        const latlngs = gerarCaminhoComTrechosCurvos(coletorPontos, trechosLoteCurvos, coletorPontos.length >= 3);
+        if (coletorPontos.length >= 3) {
+          L.polygon(latlngs, { color: "#f97316", weight: 2.5, fillColor: "#f97316", fillOpacity: 0.22, interactive: false }).addTo(coletorLayerGroup);
+        } else {
+          L.polyline(latlngs, { color: "#38bdf8", weight: 2.5, dashArray: "5, 5", interactive: false }).addTo(coletorLayerGroup);
+        }
+
+        const totalSeg = coletorPontos.length >= 3 ? coletorPontos.length : coletorPontos.length - 1;
+        for (let i = 0; i < totalSeg; i++) {
+          const a = coletorPontos[i];
+          const b = coletorPontos[(i + 1) % coletorPontos.length];
+          const utmA = latLngParaUTM(a.lat, a.lng);
+          const utmB = latLngParaUTM(b.lat, b.lng);
+          const dist = Math.hypot(utmB.x - utmA.x, utmB.y - utmA.y);
+          const midLat = (a.lat + b.lat) / 2;
+          const midLng = (a.lng + b.lng) / 2;
+
+          L.marker([midLat, midLng], {
+            interactive: false,
+            icon: L.divIcon({
+              className: "",
+              html: `<div class="lot-edge-label">${dist.toFixed(4)} m</div>`,
+              iconSize: [74, 18],
+              iconAnchor: [37, 9]
+            })
+          }).addTo(coletorLayerGroup);
+
+          if (i < coletorPontos.length - 1) {
+            const isSelSeg = (!modoRuaCalcada && i === trechoLoteSelecionado);
+            const isCurvoSeg = trechosLoteCurvos.has(i);
+            if (isSelSeg || isCurvoSeg) {
+              const segLote = L.polyline([[a.lat, a.lng], [b.lat, b.lng]], {
+                color: isSelSeg ? "#38bdf8" : "#fb923c",
+                weight: isSelSeg ? 6 : 4,
+                opacity: 0.9,
+                dashArray: isSelSeg ? "5, 4" : null
+              });
+              segLote.on("click", (ev) => {
+                L.DomEvent.stopPropagation(ev);
+                trechoLoteSelecionado = i;
+                atualizarBotaoCurvaTrecho();
+                redesenharGeoColetor();
+              });
+              segLote.addTo(coletorLayerGroup);
+            }
+          }
+        }
+      }
+
+      coletorPontos.forEach((p, idx) => {
+        const bgCor = p.sharedId ? "#38bdf8" : (idx === 0 ? "#10b981" : "#f97316");
+        const marker = L.marker([p.lat, p.lng], {
+          draggable: true,
+          icon: L.divIcon({
+            className: "",
+            html: `<div class="draggable-vertex-pin" style="width:12px;height:12px;background:${bgCor};"></div>`,
+            iconSize: [12, 12],
+            iconAnchor: [6, 6]
+          })
+        });
+        marker.on("drag", (ev) => {
+          const pos = ev.target.getLatLng();
+          coletorPontos[idx] = {
+            lat: Number(pos.lat.toFixed(6)),
+            lng: Number(pos.lng.toFixed(6)),
+            sharedId: p.sharedId || null
+          };
+        });
+        marker.on("dragend", () => redesenharGeoColetor());
+        marker.addTo(coletorLayerGroup);
+      });
+    }
+
+    map.on("click", (e) => {
+      if (modoRuaCalcada) {
+        const novoPt = { lat: e.latlng.lat, lng: e.latlng.lng };
+        if (indiceAncoraContinuacaoRua !== null && indiceAncoraContinuacaoRua < pontosRuaCalcada.length) {
+          const posInsercao = indiceAncoraContinuacaoRua + 1;
+          pontosRuaCalcada.splice(posInsercao, 0, novoPt);
+          trechosRuaCurvos.clear();
+          indiceAncoraContinuacaoRua = posInsercao;
+          indicePontoRuaSelecionado = posInsercao;
+          trechoRuaSelecionado = posInsercao - 1;
+        } else {
+          pontosRuaCalcada.push(novoPt);
+          indicePontoRuaSelecionado = pontosRuaCalcada.length - 1;
+          if (pontosRuaCalcada.length >= 2) trechoRuaSelecionado = pontosRuaCalcada.length - 2;
+        }
+        atualizarBotaoCurvaTrecho();
+        redesenharPontosRuaCalcada();
+        return;
+      }
+
+      if (!modoColetorAtivo) return;
+
+      const snapPt = encontrarPontoSnapProximo(e.latlng, 18);
+      if (snapPt) {
+        coletorPontos.push({
+          lat: Number(snapPt.lat.toFixed(6)),
+          lng: Number(snapPt.lng.toFixed(6)),
+          sharedId: snapPt.sharedId
+        });
+      } else {
+        const linhaPt = encontrarPontoNaLinhaDeLoteSalvo(e.latlng, 10);
+        if (linhaPt) {
+          coletorPontos.push({
+            lat: Number(linhaPt.lat.toFixed(6)),
+            lng: Number(linhaPt.lng.toFixed(6)),
+            sharedId: linhaPt.sharedId
+          });
+        } else {
+          coletorPontos.push({
+            lat: Number(e.latlng.lat.toFixed(6)),
+            lng: Number(e.latlng.lng.toFixed(6)),
+            sharedId: "PT-SHARED-" + (contadorPontoCompartilhado++)
+          });
+        }
+      }
+
+      if (coletorPontos.length >= 2) {
+        trechoLoteSelecionado = coletorPontos.length - 2;
+        atualizarBotaoCurvaTrecho();
+      }
+      redesenharGeoColetor();
+    });
+
+    async function concluirGeoColetor() {
+      if (coletorPontos.length < 3) {
+        alert("Marque pelo menos 3 cantos no mapa antes de concluir.");
+        return;
+      }
+      const btn = document.getElementById("btn-concluir-coletor");
+      const txtOrig = btn.textContent;
+      btn.textContent = "Calculando altitudes e UTM...";
+      btn.disabled = true;
+
+      try {
+        const camadaEscolhida = document.getElementById("coletor-layer-select")?.value || null;
+        const ptsCopia = [...coletorPontos];
+        const curvosCopia = Array.from(trechosLoteCurvos);
+        const ruaCopia = [...pontosRuaCalcada];
+        const ruaCurvosCopia = Array.from(trechosRuaCurvos);
+
+        const elevs = await consultarElevacoesPontos(ptsCopia);
+        const calc = calcularDadosCompletosPoligono(ptsCopia, elevs, true);
+
+        cancelarModoGeoColetor();
+
+        verticesList = calc.vertices;
+        const ring = verticesList.map(v => [Number(v.lng), Number(v.lat)]);
+        ring.push([Number(verticesList[0].lng), Number(verticesList[0].lat)]);
+        const geo = { type: "Polygon", coordinates: [ring] };
+
+        const areaFmt = `${calc.areaM2.toFixed(4).replace(".", ",")} m²`;
+        const perimFmt = `${calc.perimetroM.toFixed(4).replace(".", ",")} m`;
+
+        abrirModalNovoTerreno(geo, areaFmt, perimFmt, {
+          curvos: curvosCopia,
+          ruaPts: ruaCopia,
+          ruaCurvos: ruaCurvosCopia,
+          layerId: camadaEscolhida ? Number(camadaEscolhida) : null
+        });
+        document.getElementById("modal-parcel-subtitle").textContent =
+          "Dados coletados via GeoColetor (pontos limítrofes idênticos + endereço/número + UTM SIRGAS 2000).";
+
+        if (verticesList.length >= 1) {
+          document.getElementById("p-front-dim").value = `${verticesList[0].distancia_m.toFixed(4).replace(".", ",")} m`;
+        }
+        if (verticesList.length >= 2) {
+          document.getElementById("p-depth-dim").value = `${verticesList[1].distancia_m.toFixed(4).replace(".", ",")} m`;
+        }
+      } finally {
+        btn.textContent = txtOrig;
+        btn.disabled = false;
+      }
+    }
+
+    // --- DESENHO PADRÃO LEAFLET ---
+    const drawnItems = new L.FeatureGroup();
+    map.addLayer(drawnItems);
+
+    if (IS_ADMIN) {
+      const drawControl = new L.Control.Draw({
+        position: "topright",
+        draw: {
+          polyline: false, circle: false, marker: false, circlemarker: false,
+          polygon: { shapeOptions: { color: "#fbbf24", weight: 2 } },
+          rectangle: { shapeOptions: { color: "#fbbf24", weight: 2 } }
+        },
+        edit: { featureGroup: drawnItems, edit: false, remove: false }
+      });
+      map.addControl(drawControl);
+
+      map.on(L.Draw.Event.CREATED, async (e) => {
+        drawnItems.clearLayers();
+        drawnItems.addLayer(e.layer);
+        const geo = e.layer.toGeoJSON().geometry;
+        const coords = (geo.coordinates && geo.coordinates[0]) ? geo.coordinates[0].slice(0, -1) : [];
+        const pts = coords.map(pt => ({ lat: pt[1], lng: pt[0], sharedId: "PT-SHARED-" + (contadorPontoCompartilhado++) }));
+        const elevs = await consultarElevacoesPontos(pts);
+        const calc = calcularDadosCompletosPoligono(pts, elevs, true);
+        verticesList = calc.vertices;
+        abrirModalNovoTerreno(
+          geo,
+          `${calc.areaM2.toFixed(4).replace(".", ",")} m²`,
+          `${calc.perimetroM.toFixed(4).replace(".", ",")} m`
+        );
+      });
+    }
+
+    function construirMascaraExterna(geojson) {
+      const worldRing = [[-180, -90], [180, -90], [180, 90], [-180, 90], [-180, -90]];
+      const holes = [];
+      const features = geojson.type === "FeatureCollection" ? geojson.features : [geojson];
+      features.forEach(feat => {
+        const geom = feat.geometry || feat;
+        if (geom.type === "Polygon") holes.push(geom.coordinates[0]);
+        else if (geom.type === "MultiPolygon") geom.coordinates.forEach(poly => holes.push(poly[0]));
+      });
+      return { type: "Feature", geometry: { type: "Polygon", coordinates: [worldRing, ...holes] } };
+    }
+
+    function alternarLimiteMunicipal(visivel) {
+      if (boundaryLayer) visivel ? boundaryLayer.addTo(map) : map.removeLayer(boundaryLayer);
+      if (maskLayer) visivel ? maskLayer.addTo(map) : map.removeLayer(maskLayer);
+    }
+
+    async function selecionarCidade(ibgeCode) {
+      currentCityCode = ibgeCode;
+      const city = CITIES.find(c => c.ibge_code === ibgeCode);
+      document.getElementById("city-subtitle").textContent = "Carregando limite oficial IBGE...";
+      if (city) map.setView([city.center_lat, city.center_lng], city.default_zoom || 11);
+
+      try {
+        const bRes = await fetch(`/api/geomapas/boundary/${ibgeCode}`);
+        const bData = await bRes.json();
+        if (boundaryLayer) map.removeLayer(boundaryLayer);
+        if (maskLayer) map.removeLayer(maskLayer);
+
+        maskLayer = L.geoJSON(construirMascaraExterna(bData), {
+          style: { color: "none", fillColor: "#020617", fillOpacity: 0.72, interactive: false }
+        });
+        boundaryLayer = L.geoJSON(bData, {
+          style: { color: "#fbbf24", weight: 2.5, fillOpacity: 0.03, dashArray: "6, 4" }
+        });
+
+        if (document.getElementById("toggle-boundary").checked) {
+          maskLayer.addTo(map);
+          boundaryLayer.addTo(map);
+        }
+        map.fitBounds(boundaryLayer.getBounds(), { padding: [20, 20] });
+        document.getElementById("city-subtitle").textContent = `Recorte exclusivo • IBGE ${ibgeCode}`;
+      } catch (err) {
+        document.getElementById("city-subtitle").textContent = `Município IBGE ${ibgeCode}`;
+      }
+
+      await carregarCamadasETerrenos();
+    }
+
+    function formatarRotuloMapaLote(p) {
+      const end = (p.title || "").trim();
+      const num = (p.code || "").trim();
+      if (end && num && !end.toLowerCase().includes(num.toLowerCase())) {
+        return `${end} • ${num}`;
+      }
+      return end || num || "Lote";
+    }
+
+    function atualizarRotulosDentroDosLotes() {
+      lotLabelMarkers.forEach(({ parcel, marker, el }) => {
+        if (!parcel._leafletLayer || !parcel._leafletLayer.getBounds) return;
+        const bounds = parcel._leafletLayer.getBounds();
+        if (!bounds || !bounds.isValid()) return;
+
+        const nw = map.latLngToContainerPoint(bounds.getNorthWest());
+        const se = map.latLngToContainerPoint(bounds.getSouthEast());
+        const larguraPx = Math.abs(se.x - nw.x);
+        const alturaPx = Math.abs(se.y - nw.y);
+
+        const maxWidth = Math.max(0, Math.floor(larguraPx - 10));
+        if (maxWidth < 36 || alturaPx < 16) {
+          if (el) el.style.display = "none";
+          return;
+        }
+
+        const center = bounds.getCenter();
+        marker.setLatLng(center);
+        if (el) {
+          el.style.display = "block";
+          el.style.maxWidth = `${maxWidth}px`;
+          el.style.width = `${maxWidth}px`;
+        }
+      });
+    }
+
+    async function carregarCamadasETerrenos() {
+      const res = await fetch(`/api/geomapas/data/${currentCityCode}`);
+      const data = await res.json();
+      currentLayers = data.layers || [];
+      currentParcels = data.parcels || [];
+      lotLabelMarkers = [];
+      popularSelectCamadasColetor();
+
+      Object.values(layerGroups).forEach(g => map.removeLayer(g));
+      layerGroups = {};
+
+      const listEl = document.getElementById("layers-list");
+      listEl.innerHTML = "";
+
+      currentLayers.forEach(layer => {
+        const group = L.layerGroup().addTo(map);
+        layerGroups[layer.id] = group;
+
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 p-2.5 rounded-lg text-xs";
+        row.innerHTML = `
+          <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+            <input type="checkbox" checked onchange="alternarCamada(${layer.id}, this.checked)" class="accent-amber-400" />
+            <span class="w-3 h-3 rounded-sm shrink-0" style="background:${layer.color}"></span>
+            <span class="truncate text-slate-200 font-medium" title="${layer.name}">${layer.name}</span>
+          </label>
+          ${IS_ADMIN ? `<button type="button" onclick="excluirCamada(${layer.id})" class="text-red-400 hover:underline text-[11px]">Excluir</button>` : ""}
+        `;
+        listEl.appendChild(row);
+      });
+
+      currentParcels.forEach(p => {
+        const layerObj = currentLayers.find(l => l.id === p.layer_id);
+        const cor = layerObj ? layerObj.color : "#fbbf24";
+        const group = layerGroups[p.layer_id];
+        if (!group) return;
+
+        const extras = p.extra_fields || {};
+        const curvosSet = new Set(Array.isArray(extras._trechos_curvos) ? extras._trechos_curvos : []);
+        const rawVerts = Array.isArray(extras._vertices) ? extras._vertices : [];
+
+        let poly;
+        if (rawVerts.length >= 3 && curvosSet.size > 0) {
+          const latlngsCurvos = gerarCaminhoComTrechosCurvos(rawVerts, curvosSet, true);
+          poly = L.polygon(latlngsCurvos, {
+            color: cor, weight: 2.5, fillColor: cor, fillOpacity: 0.28
+          });
+        } else {
+          poly = L.geoJSON(p.geometry, {
+            style: { color: cor, weight: 2.5, fillColor: cor, fillOpacity: 0.28 }
+          });
+        }
+
+        const rotuloVisivel = formatarRotuloMapaLote(p);
+        poly.bindTooltip(`<b>${rotuloVisivel}</b>`, { sticky: true });
+        poly.on("click", (ev) => {
+          if (modoRuaCalcada) return;
+          L.DomEvent.stopPropagation(ev);
+          if (modoColetorAtivo) {
+            selecionarLoteNoColetor(p.id);
+            return;
+          }
+          abrirFichaTerreno(p);
+        });
+        poly.addTo(group);
+        p._leafletLayer = poly;
+      });
+
+      atualizarEstadoLoteSelecionadoNoColetor();
+      atualizarRotulosDentroDosLotes();
+      redesenharRuasCalcadasSalvas();
+      filtrarListaTerrenos();
+    }
+
+    function alternarCamada(layerId, visivel) {
+      const g = layerGroups[layerId];
+      if (!g) return;
+      visivel ? g.addTo(map) : map.removeLayer(g);
+      atualizarRotulosDentroDosLotes();
+    }
+
+    function filtrarListaTerrenos() {
+      const q = (document.getElementById("search-parcel").value || "").toLowerCase();
+      const filtrados = currentParcels.filter(p =>
+        `${p.code} ${p.title} ${p.owner_or_ref} ${JSON.stringify(p.estremas)}`.toLowerCase().includes(q)
+      );
+      document.getElementById("parcel-count").textContent = filtrados.length;
+
+      const box = document.getElementById("parcels-list");
+      if (!filtrados.length) {
+        box.innerHTML = `<p class="text-[11px] text-slate-500">Nenhuma área cadastrada neste filtro.</p>`;
+        return;
+      }
+      box.innerHTML = filtrados.map(p => `
+        <button type="button" onclick="focarTerreno(${p.id})" class="w-full text-left bg-slate-950 hover:bg-slate-800 border border-slate-800 rounded-lg p-2.5 transition">
+          <div class="text-[11px] font-bold text-amber-400">${p.code}</div>
+          <div class="text-xs font-semibold text-white truncate">${p.title}</div>
+          <div class="text-[11px] text-slate-400 truncate">${p.area_m2 || "Área n/i"} • ${p.owner_or_ref || "Sem ref."}</div>
+        </button>
+      `).join("");
+    }
+
+    function focarTerreno(parcelId) {
+      const p = currentParcels.find(item => item.id === parcelId);
+      if (!p) return;
+      if (p._leafletLayer && p._leafletLayer.getBounds) {
+        map.fitBounds(p._leafletLayer.getBounds(), { maxZoom: 21, padding: [40, 40] });
+      }
+      abrirFichaTerreno(p);
+    }
+
+    // --- CERTIDÃO URBANÍSTICA COM QUADRANTE GEORREFERENCIADO UTM ---
+    function fecharModalCertidao() {
+      document.getElementById("modal-certidao").classList.add("hidden");
+    }
+
+    function utmParaLatLngSimples(eVal, nVal, zonaStr) {
+      const a = 6378137.0;
+      const f = 1 / 298.257222101;
+      const e2 = 2 * f - f * f;
+      const e1 = (1 - Math.sqrt(1 - e2)) / (1 + Math.sqrt(1 - e2));
+      const k0 = 0.9996;
+
+      const zonaNum = parseInt(String(zonaStr || "23S"), 10) || 23;
+      const isSul = String(zonaStr || "23S").toUpperCase().endsWith("S");
+      const x = eVal - 500000.0;
+      const y = isSul ? (nVal - 10000000.0) : nVal;
+
+      const M = y / k0;
+      const mu = M / (a * (1 - e2 / 4 - (3 * e2 ** 2) / 64 - (5 * e2 ** 3) / 256));
+
+      const phi1 = mu
+        + ((3 * e1) / 2 - (27 * e1 ** 3) / 32) * Math.sin(2 * mu)
+        + ((21 * e1 ** 2) / 16 - (55 * e1 ** 4) / 32) * Math.sin(4 * mu)
+        + ((151 * e1 ** 3) / 96) * Math.sin(6 * mu);
+
+      const N1 = a / Math.sqrt(1 - e2 * Math.sin(phi1) ** 2);
+      const T1 = Math.tan(phi1) ** 2;
+      const ep2 = e2 / (1 - e2);
+      const C1 = ep2 * Math.cos(phi1) ** 2;
+      const R1 = (a * (1 - e2)) / Math.pow(1 - e2 * Math.sin(phi1) ** 2, 1.5);
+      const D = x / (N1 * k0);
+
+      const latRad = phi1 - (N1 * Math.tan(phi1) / R1) * (
+        (D ** 2) / 2
+        - (5 + 3 * T1 + 10 * C1 - 4 * (C1 ** 2) - 9 * ep2) * (D ** 4) / 24
+        + (61 + 90 * T1 + 298 * C1 + 45 * (T1 ** 2) - 252 * ep2 - 3 * (C1 ** 2)) * (D ** 6) / 720
+      );
+
+      const lon0Rad = ((zonaNum - 1) * 6.0 - 180.0 + 3.0) * Math.PI / 180.0;
+      const lonRad = lon0Rad + (
+        D
+        - (1 + 2 * T1 + C1) * (D ** 3) / 6
+        + (5 - 2 * C1 + 28 * T1 - 3 * (C1 ** 2) + 8 * ep2 + 24 * (T1 ** 2)) * (D ** 5) / 120
+      ) / Math.cos(phi1);
+
+      return {
+        lat: (latRad * 180.0) / Math.PI,
+        lng: (lonRad * 180.0) / Math.PI
+      };
+    }
+
+    function latLngParaTileXYZ(lat, lng, z) {
+      const latRad = (lat * Math.PI) / 180.0;
+      const n = Math.pow(2, z);
+      const xFloat = ((lng + 180.0) / 360.0) * n;
+      const yFloat = ((1.0 - Math.log(Math.tan(latRad) + 1.0 / Math.cos(latRad)) / Math.PI) / 2.0) * n;
+      return { xFloat, yFloat };
+    }
+
+    function tileXYZParaLatLng(xTile, yTile, z) {
+      const n = Math.pow(2, z);
+      const lng = (xTile / n) * 360.0 - 180.0;
+      const latRad = Math.atan(Math.sinh(Math.PI * (1.0 - (2.0 * yTile) / n)));
+      return { lat: (latRad * 180.0) / Math.PI, lng };
+    }
+
+    function gerarTilesFundoQuadrante(utmMinE, utmMaxE, utmMinN, utmMaxN, zonaUtm, toSvg, plotLeft, plotTop, plotW, plotH) {
+      const sw = utmParaLatLngSimples(utmMinE, utmMinN, zonaUtm);
+      const ne = utmParaLatLngSimples(utmMaxE, utmMaxN, zonaUtm);
+
+      const basemapAtual = document.getElementById("basemap-select")?.value || "satelite";
+      const zTile = basemapAtual === "satelite_arcgis" ? 17 : Math.min(20, Math.max(17, map.getZoom() || 19));
+
+      const tMin = latLngParaTileXYZ(ne.lat, sw.lng, zTile);
+      const tMax = latLngParaTileXYZ(sw.lat, ne.lng, zTile);
+
+      const xStart = Math.floor(Math.min(tMin.xFloat, tMax.xFloat));
+      const xEnd = Math.floor(Math.max(tMin.xFloat, tMax.xFloat));
+      const yStart = Math.floor(Math.min(tMin.yFloat, tMax.yFloat));
+      const yEnd = Math.floor(Math.max(tMin.yFloat, tMax.yFloat));
+
+      const urlsTile = (x, y, z) => {
+        if (basemapAtual === "satelite_arcgis") {
+          return `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`;
+        }
+        if (basemapAtual === "ruas") {
+          return `https://tile.openstreetmap.org/${z}/${x}/${y}.png`;
+        }
+        const sub = ["mt0", "mt1", "mt2", "mt3"][(x + y) % 4];
+        const lyr = basemapAtual === "satelite_hibrido" ? "y" : "s";
+        return `https://${sub}.google.com/vt/lyrs=${lyr}&x=${x}&y=${y}&z=${z}`;
+      };
+
+      const imgs = [];
+      for (let tx = xStart; tx <= xEnd; tx++) {
+        for (let ty = yStart; ty <= yEnd; ty++) {
+          const nwTile = tileXYZParaLatLng(tx, ty, zTile);
+          const seTile = tileXYZParaLatLng(tx + 1, ty + 1, zTile);
+          const utmNW = latLngParaUTM(nwTile.lat, nwTile.lng);
+          const utmSE = latLngParaUTM(seTile.lat, seTile.lng);
+
+          const [x1, y1] = toSvg(utmNW.x, utmNW.y);
+          const [x2, y2] = toSvg(utmSE.x, utmSE.y);
+
+          const imgX = Math.min(x1, x2);
+          const imgY = Math.min(y1, y2);
+          const imgW = Math.max(1, Math.abs(x2 - x1));
+          const imgH = Math.max(1, Math.abs(y2 - y1));
+
+          imgs.push(
+            `<image href="${urlsTile(tx, ty, zTile)}" x="${imgX.toFixed(1)}" y="${imgY.toFixed(1)}" width="${imgW.toFixed(1)}" height="${imgH.toFixed(1)}" preserveAspectRatio="none" opacity="0.92" />`
+          );
+        }
+      }
+
+      return `
+        <defs>
+          <clipPath id="clip-quadrante-utm">
+            <rect x="${plotLeft}" y="${plotTop}" width="${plotW}" height="${plotH}" />
+          </clipPath>
+        </defs>
+        <g clip-path="url(#clip-quadrante-utm)">
+          ${imgs.join("")}
+        </g>
+      `;
+    }
+
+    function gerarSvgPlantaNorteQuadrantes(vertices, rotuloLote, zonaUtm) {
+      if (!vertices || vertices.length < 3) {
+        return `<div class="p-6 text-center text-slate-500 border border-slate-300 rounded">Sem vértices suficientes para gerar a planta.</div>`;
+      }
+
+      const w = 540;
+      const h = 360;
+      const plotLeft = 68;
+      const plotRight = w - 28;
+      const plotTop = 34;
+      const plotBottom = h - 42;
+      const plotW = plotRight - plotLeft;
+      const plotH = plotBottom - plotTop;
+
+      const xs = vertices.map(v => Number(v.x));
+      const ys = vertices.map(v => Number(v.y));
+      const minX = Math.min(...xs);
+      const maxX = Math.max(...xs);
+      const minY = Math.min(...ys);
+      const maxY = Math.max(...ys);
+
+      const cxLot = (minX + maxX) / 2;
+      const cyLot = (minY + maxY) / 2;
+      const spanX = Math.max(maxX - minX, 4);
+      const spanY = Math.max(maxY - minY, 4);
+      const maxSpan = Math.max(spanX, spanY) * 1.75;
+      const scale = Math.min(plotW / maxSpan, plotH / maxSpan);
+
+      const utmMinE = cxLot - (plotW / 2) / scale;
+      const utmMaxE = cxLot + (plotW / 2) / scale;
+      const utmMinN = cyLot - (plotH / 2) / scale;
+      const utmMaxN = cyLot + (plotH / 2) / scale;
+
+      const toSvg = (x, y) => {
+        const sx = plotLeft + (x - utmMinE) * scale;
+        const sy = plotBottom - (y - utmMinN) * scale;
+        return [sx, sy];
+      };
+
+      const ptsSvg = vertices.map(v => {
+        const [sx, sy] = toSvg(Number(v.x), Number(v.y));
+        return { ...v, sx, sy };
+      });
+
+      const polyPoints = ptsSvg.map(p => `${p.sx.toFixed(1)},${p.sy.toFixed(1)}`).join(" ");
+
+      const polyMinX = Math.min(...ptsSvg.map(p => p.sx));
+      const polyMaxX = Math.max(...ptsSvg.map(p => p.sx));
+      const polyMinY = Math.min(...ptsSvg.map(p => p.sy));
+      const polyMaxY = Math.max(...ptsSvg.map(p => p.sy));
+      const innerW = Math.max(24, (polyMaxX - polyMinX) * 0.72);
+      const innerH = Math.max(16, (polyMaxY - polyMinY) * 0.65);
+      const [cSvgX, cSvgY] = toSvg(cxLot, cyLot);
+
+      const rawStep = maxSpan / 4;
+      const mag = Math.pow(10, Math.floor(Math.log10(Math.max(rawStep, 1))));
+      const norm = rawStep / mag;
+      const stepFactor = norm <= 1 ? 1 : (norm <= 2 ? 2 : (norm <= 5 ? 5 : 10));
+      const passoUtm = Math.max(1, stepFactor * mag);
+
+      const gridElements = [];
+      const firstE = Math.ceil(utmMinE / passoUtm) * passoUtm;
+      for (let eVal = firstE; eVal <= utmMaxE + 1e-6; eVal += passoUtm) {
+        const [gx] = toSvg(eVal, utmMinN);
+        if (gx >= plotLeft && gx <= plotRight) {
+          gridElements.push(`<line x1="${gx.toFixed(1)}" y1="${plotTop}" x2="${gx.toFixed(1)}" y2="${plotBottom}" stroke="#ffffff" stroke-opacity="0.7" stroke-width="0.9" stroke-dasharray="3,3" />`);
+          gridElements.push(`<text x="${gx.toFixed(1)}" y="${(plotBottom + 14).toFixed(1)}" font-size="8.5" fill="#334155" text-anchor="middle" font-family="monospace">${eVal.toFixed(1)}E</text>`);
+        }
+      }
+
+      const firstN = Math.ceil(utmMinN / passoUtm) * passoUtm;
+      for (let nVal = firstN; nVal <= utmMaxN + 1e-6; nVal += passoUtm) {
+        const [, gy] = toSvg(utmMinE, nVal);
+        if (gy >= plotTop && gy <= plotBottom) {
+          gridElements.push(`<line x1="${plotLeft}" y1="${gy.toFixed(1)}" x2="${plotRight}" y2="${gy.toFixed(1)}" stroke="#ffffff" stroke-opacity="0.7" stroke-width="0.9" stroke-dasharray="3,3" />`);
+          gridElements.push(`<text x="${(plotLeft - 5).toFixed(1)}" y="${(gy + 3).toFixed(1)}" font-size="8.5" fill="#334155" text-anchor="end" font-family="monospace">${nVal.toFixed(1)}N</text>`);
+        }
+      }
+
+      const ladosSvg = ptsSvg.map((pA, idx) => {
+        const pB = ptsSvg[(idx + 1) % ptsSvg.length];
+        const mx = (pA.sx + pB.sx) / 2;
+        const my = (pA.sy + pB.sy) / 2;
+        let angDeg = (Math.atan2(pB.sy - pA.sy, pB.sx - pA.sx) * 180) / Math.PI;
+        if (angDeg > 90 || angDeg < -90) angDeg += 180;
+
+        const textoCota = `${Number(pA.distancia_m).toFixed(2)}m`;
+        const boxW = Math.max(44, textoCota.length * 6.2 + 10);
+
+        return `
+          <g transform="translate(${mx.toFixed(1)}, ${my.toFixed(1)}) rotate(${angDeg.toFixed(1)})">
+            <rect x="${(-boxW / 2).toFixed(1)}" y="-7.5" width="${boxW.toFixed(1)}" height="15" rx="3" fill="#ffffff" stroke="#0f172a" stroke-width="0.9" />
+            <text x="0" y="3" font-size="8.8" font-weight="bold" fill="#0f172a" text-anchor="middle">${textoCota}</text>
+          </g>
+        `;
+      }).join("");
+
+      const verticesSvg = ptsSvg.map((p) => `
+        <circle cx="${p.sx.toFixed(1)}" cy="${p.sy.toFixed(1)}" r="4.2" fill="#dc2626" stroke="#ffffff" stroke-width="1.2" />
+        <text x="${(p.sx + 6).toFixed(1)}" y="${(p.sy - 5).toFixed(1)}" font-size="10" font-weight="bold" fill="#fef08a" stroke="#0f172a" stroke-width="0.4">P${p.ref}</text>
+      `).join("");
+
+      const northArrow = `
+        <g transform="translate(${plotRight - 24}, ${plotTop + 26})">
+          <circle cx="0" cy="0" r="16" fill="#ffffff" stroke="#0f172a" stroke-width="1.2" />
+          <polygon points="0,-12 4.5,4 0,0 -4.5,4" fill="#dc2626" />
+          <polygon points="0,12 4.5,4 0,0 -4.5,4" fill="#0f172a" />
+          <text x="0" y="-18" font-size="10.5" font-weight="900" fill="#dc2626" text-anchor="middle">N</text>
+        </g>
+      `;
+
+      const maxCharsPorLinha = Math.max(8, Math.floor(innerW / 5.5));
+      const palavras = String(rotuloLote || "Lote").split(/\s+/);
+      const linhasRotulo = [];
+      let linhaAtual = "";
+      for (const pal of palavras) {
+        const teste = linhaAtual ? `${linhaAtual} ${pal}` : pal;
+        if (teste.length <= maxCharsPorLinha) {
+          linhaAtual = teste;
+        } else {
+          if (linhaAtual) linhasRotulo.push(linhaAtual);
+          linhaAtual = pal.slice(0, maxCharsPorLinha);
+        }
+      }
+      if (linhaAtual) linhasRotulo.push(linhaAtual);
+      const linhasLimitadas = linhasRotulo.slice(0, Math.max(1, Math.floor(innerH / 11)));
+      const fontSizeInterno = Math.max(7.5, Math.min(9.5, innerW / Math.max(8, Math.max(...linhasLimitadas.map(l => l.length)) * 0.65)));
+
+      const tspansInternos = linhasLimitadas.map((ln, idx) => {
+        const dy = idx === 0 ? "0" : "1.15em";
+        return `<tspan x="${cSvgX.toFixed(1)}" dy="${dy}">${ln}</tspan>`;
+      }).join("");
+
+      return `
+        <div class="text-[10px] text-slate-600 font-mono mb-1">
+          Grade UTM SIRGAS 2000 (${zonaUtm}) • Quadrante E: ${utmMinE.toFixed(2)} a ${utmMaxE.toFixed(2)} m | N: ${utmMinN.toFixed(2)} a ${utmMaxN.toFixed(2)} m (passo ${passoUtm} m)
+        </div>
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-auto border border-slate-400 rounded-lg bg-slate-200">
+          <rect x="${plotLeft}" y="${plotTop}" width="${plotW}" height="${plotH}" fill="#e2e8f0" stroke="#334155" stroke-width="1.2" />
+          ${gerarTilesFundoQuadrante(utmMinE, utmMaxE, utmMinN, utmMaxN, zonaUtm, toSvg, plotLeft, plotTop, plotW, plotH)}
+          ${gridElements.join("")}
+          <polygon points="${polyPoints}" fill="rgba(250, 204, 21, 0.28)" stroke="#facc15" stroke-width="2.6" />
+          ${ladosSvg}
+          ${verticesSvg}
+          <text x="${cSvgX.toFixed(1)}" y="${(cSvgY - ((linhasLimitadas.length - 1) * fontSizeInterno * 0.55)).toFixed(1)}" font-size="${fontSizeInterno.toFixed(1)}" font-weight="800" fill="#ffffff" stroke="#0f172a" stroke-width="0.6" paint-order="stroke" text-anchor="middle">${tspansInternos}</text>
+          ${northArrow}
+        </svg>
+      `;
+    }
+
+    function abrirCertidaoUrbanistica(parcelId) {
+      const p = currentParcels.find(item => item.id === parcelId) || activeDrawerParcel;
+      if (!p) return;
+
+      const city = CITIES.find(c => c.ibge_code === currentCityCode);
+      const est = p.estremas || {};
+      const extras = p.extra_fields || {};
+      const urb = extras._urbanismo || {};
+
+      let rawVerts = Array.isArray(extras._vertices) ? extras._vertices : [];
+      if (!rawVerts.length && p.geometry && p.geometry.coordinates && p.geometry.coordinates[0]) {
+        rawVerts = p.geometry.coordinates[0].slice(0, -1).map((c, idx) => ({
+          ref: idx + 1, lat: c[1], lng: c[0], base: 0
+        }));
+      }
+      const calc = calcularDadosCompletosPoligono(rawVerts, null, false);
+      const verts = calc.vertices;
+      const zonaUtm = verts[0]?.zona || "23S";
+      const dataEmissao = new Date().toLocaleDateString("pt-BR");
+      const rotuloLote = formatarRotuloMapaLote(p);
+
+      document.getElementById("cert-subtitulo").textContent =
+        `Endereço / Lote: ${rotuloLote} • Município: ${city ? `${city.name} - ${city.uf}` : currentCityCode} • Emissão: ${dataEmissao}`;
+
+      const linhasVertices = verts.map((v, i) => {
+        const prox = ((i + 1) % verts.length) + 1;
+        return `
+          <tr class="border-b border-slate-200">
+            <td class="py-1.5 px-2 font-bold">P${v.ref}</td>
+            <td class="py-1.5 px-2 font-mono">${v.lat_dms} (${Number(v.lat).toFixed(6)})</td>
+            <td class="py-1.5 px-2 font-mono">${v.lon_dms} (${Number(v.lng).toFixed(6)})</td>
+            <td class="py-1.5 px-2 font-mono">${v.x.toFixed(4)}</td>
+            <td class="py-1.5 px-2 font-mono">${v.y.toFixed(4)}</td>
+            <td class="py-1.5 px-2 font-mono">${Number(v.base || 0).toFixed(4)} m</td>
+            <td class="py-1.5 px-2 font-mono">P${v.ref}→P${prox}: ${v.distancia_m.toFixed(4)} m (${v.azimute_dms})</td>
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("certidao-corpo").innerHTML = `
+        <div class="grid md:grid-cols-2 gap-4">
+          <div class="border border-slate-300 rounded-xl p-3 space-y-1.5">
+            <div class="font-extrabold text-slate-900 uppercase border-b border-slate-200 pb-1">1. Identificação do Lote e Localização</div>
+            <div><span class="text-slate-500">Endereço / Número do Lote:</span> <b>${rotuloLote}</b></div>
+            <div><span class="text-slate-500">Código / Referência:</span> <b>${p.code || "-"}</b></div>
+            <div><span class="text-slate-500">Proprietário / Matrícula / Processo:</span> <b>${p.owner_or_ref || "-"}</b></div>
+            <div><span class="text-slate-500">Município / IBGE:</span> <b>${city ? `${city.name} - ${city.uf}` : ""} (${currentCityCode})</b></div>
+            <div><span class="text-slate-500">Sistema Cartográfico:</span> <b>SIRGAS 2000 • UTM Fuso ${zonaUtm}</b></div>
+          </div>
+
+          <div class="border border-slate-300 rounded-xl p-3 space-y-1.5">
+            <div class="font-extrabold text-slate-900 uppercase border-b border-slate-200 pb-1">2. Áreas, Dimensões e Confrontações</div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <div><span class="text-slate-500">Área Total:</span> <b>${p.area_m2 || `${calc.areaM2.toFixed(4)} m²`}</b></div>
+              <div><span class="text-slate-500">Perímetro:</span> <b>${p.perimeter_m || `${calc.perimetroM.toFixed(4)} m`}</b></div>
+              <div><span class="text-slate-500">Frente / Testada:</span> <b>${p.front_dim || "-"}</b></div>
+              <div><span class="text-slate-500">Fundo / Profundidade:</span> <b>${p.depth_dim || "-"}</b></div>
+            </div>
+            <div class="pt-1 border-t border-slate-200 space-y-0.5">
+              <div><span class="text-slate-500">Confrontação Frente:</span> <b>${est.frente || "-"}</b></div>
+              <div><span class="text-slate-500">Confrontação Fundo:</span> <b>${est.fundo || "-"}</b></div>
+              <div><span class="text-slate-500">Lateral Direita:</span> <b>${est.direita || "-"}</b></div>
+              <div><span class="text-slate-500">Lateral Esquerda:</span> <b>${est.esquerda || "-"}</b></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="border border-slate-300 rounded-xl p-3 space-y-2">
+          <div class="font-extrabold text-slate-900 uppercase border-b border-slate-200 pb-1">3. Quadrante Georreferenciado Orientado ao Norte</div>
+          ${gerarSvgPlantaNorteQuadrantes(verts, rotuloLote, zonaUtm)}
+        </div>
+
+        <div class="border border-slate-300 rounded-xl p-3 space-y-1.5">
+          <div class="font-extrabold text-slate-900 uppercase border-b border-slate-200 pb-1">4. Normas, Parâmetros Urbanísticos e Afastamentos</div>
+          <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+            <div class="bg-slate-50 border border-slate-200 p-2 rounded"><div class="text-[10px] text-slate-500">Norma Vigente</div><div class="font-bold">${urb.norma || "Conforme legislação local"}</div></div>
+            <div class="bg-slate-50 border border-slate-200 p-2 rounded"><div class="text-[10px] text-slate-500">Uso / Zoneamento</div><div class="font-bold">${urb.uos || "Não informado"}</div></div>
+            <div class="bg-slate-50 border border-slate-200 p-2 rounded"><div class="text-[10px] text-slate-500">Taxa de Ocupação</div><div class="font-bold">${urb.to || "Não informado"}</div></div>
+            <div class="bg-slate-50 border border-slate-200 p-2 rounded"><div class="text-[10px] text-slate-500">Coef. Aproveitamento</div><div class="font-bold">${urb.ca || "Não informado"}</div></div>
+            <div class="bg-slate-50 border border-slate-200 p-2 rounded"><div class="text-[10px] text-slate-500">Altura Máxima</div><div class="font-bold">${urb.altura || "Não informado"}</div></div>
+            <div class="bg-slate-50 border border-slate-200 p-2 rounded"><div class="text-[10px] text-slate-500">Afastamento Frontal</div><div class="font-bold">${urb.af_frente || "Não informado"}</div></div>
+            <div class="bg-slate-50 border border-slate-200 p-2 rounded"><div class="text-[10px] text-slate-500">Afastamento de Fundo</div><div class="font-bold">${urb.af_fundo || "Não informado"}</div></div>
+            <div class="bg-slate-50 border border-slate-200 p-2 rounded"><div class="text-[10px] text-slate-500">Afastamentos Laterais</div><div class="font-bold">${urb.af_lat || "Não informado"}</div></div>
+          </div>
+          ${extras._descricao_area ? `<div class="pt-1 text-slate-700"><b>Observações da Área:</b> ${extras._descricao_area}</div>` : ""}
+        </div>
+
+        <div class="border border-slate-300 rounded-xl p-3 space-y-2">
+          <div class="font-extrabold text-slate-900 uppercase border-b border-slate-200 pb-1">5. Memorial de Pontos, Coordenadas, Elevações e Laterais</div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-[11px]">
+              <thead>
+                <tr class="border-b-2 border-slate-300 text-slate-600">
+                  <th class="py-1.5 px-2">Ponto</th>
+                  <th class="py-1.5 px-2">Latitude</th>
+                  <th class="py-1.5 px-2">Longitude</th>
+                  <th class="py-1.5 px-2">E (m)</th>
+                  <th class="py-1.5 px-2">N (m)</th>
+                  <th class="py-1.5 px-2">Elevação</th>
+                  <th class="py-1.5 px-2">Lateral / Azimute</th>
+                </tr>
+              </thead>
+              <tbody>${linhasVertices}</tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      document.getElementById("modal-certidao").classList.remove("hidden");
+    }
+
+    // --- GERAÇÃO AUTOMÁTICA DO ARQUIVO .TXT AO CLICAR NO LOTE ---
+    function baixarTxtTerrenoAtual() {
+      const p = activeDrawerParcel;
+      if (!p) return;
+
+      const extras = p.extra_fields || {};
+      let rawVerts = Array.isArray(extras._vertices) ? extras._vertices : [];
+      if (!rawVerts.length && p.geometry && p.geometry.coordinates && p.geometry.coordinates[0]) {
+        rawVerts = p.geometry.coordinates[0].slice(0, -1).map(c => ({ lat: c[1], lng: c[0], base: 0 }));
+      }
+
+      const calc = calcularDadosCompletosPoligono(rawVerts, null, false);
+      const verts = calc.vertices;
+      const totalPts = verts.length;
+
+      const linhas = [];
+      linhas.push(`=== MEMORIAL DESCRITIVO / DADOS TÉCNICOS DO LOTE (${p.code || ""} - ${p.title || ""}) ===`);
+      linhas.push(`Sistema de Referência: SIRGAS 2000 / UTM (${verts[0] ? verts[0].zona : ""})`);
+      linhas.push(`Área Total: ${calc.areaM2.toFixed(4)} m²`);
+      linhas.push(`Perímetro Total: ${calc.perimetroM.toFixed(4)} m`);
+      linhas.push("");
+
+      verts.forEach((v, i) => {
+        const proxNum = ((i + 1) % totalPts) + 1;
+        linhas.push(`Ponto ${v.ref}:`);
+        linhas.push(`Longitude:${v.lon_dms}:`);
+        linhas.push(`Latitude:${v.lat_dms}:`);
+        linhas.push(`X: ${v.x.toFixed(4)}`);
+        linhas.push(`Y: ${v.y.toFixed(4)}`);
+        linhas.push(`Elevacao: ${Number(v.base || 0).toFixed(4)}`);
+        linhas.push(`Medida (Ponto ${v.ref} -> Ponto ${proxNum}): ${v.distancia_m.toFixed(4)} m`);
+        linhas.push(`Azimute (Ponto ${v.ref} -> Ponto ${proxNum}): ${v.azimute_dms} (${v.azimute_deg.toFixed(6)}°)`);
+        linhas.push("");
+      });
+
+      const conteudoTxt = linhas.join("\r\n");
+      const blob = new Blob([conteudoTxt], { type: "text/plain;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const nomeLimpo = String(p.code || p.title || "Lote").replace(/[^a-zA-Z0-9_-]/g, "_");
+      a.href = url;
+      a.download = `Dados_${nomeLimpo}_GEOMapas.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function abrirFichaTerreno(p) {
+      activeDrawerParcel = p;
+      coletorLoteSelecionadoId = p.id;
+      atualizarEstadoLoteSelecionadoNoColetor();
+      const drawer = document.getElementById("parcel-drawer");
+      drawer.classList.remove("hidden");
+      document.getElementById("drawer-code").textContent = p.code;
+      document.getElementById("drawer-title").textContent = p.title;
+
+      const est = p.estremas || {};
+      const extras = p.extra_fields || {};
+      const urb = extras._urbanismo || {};
+      const descricaoArea = extras._descricao_area || "";
+      let rawVerts = Array.isArray(extras._vertices) ? extras._vertices : [];
+      if (!rawVerts.length && p.geometry && p.geometry.coordinates && p.geometry.coordinates[0]) {
+        rawVerts = p.geometry.coordinates[0].slice(0, -1).map(c => ({ lat: c[1], lng: c[0], base: 0 }));
+      }
+      const calc = calcularDadosCompletosPoligono(rawVerts, null, false);
+      const vertices = calc.vertices;
+      const customEntries = Object.entries(extras).filter(([k]) => !k.startsWith("_"));
+
+      const extrasHtml = customEntries.length
+        ? customEntries.map(([k, v]) => `
+            <div class="flex justify-between gap-2 border-b border-slate-800/80 py-1.5">
+              <span class="text-slate-400">${k}:</span>
+              <span class="text-slate-100 font-semibold text-right">${v}</span>
+            </div>
+          `).join("")
+        : `<p class="text-slate-500 text-[11px]">Nenhum campo complementar cadastrado.</p>`;
+
+      const verticesHtml = vertices.length
+        ? vertices.map((v, i) => {
+            const prox = ((i + 1) % vertices.length) + 1;
+            return `
+              <div class="bg-slate-900 border border-slate-800 rounded p-2 text-[11px] space-y-0.5">
+                <div class="font-bold text-amber-300 flex justify-between">
+                  <span>Ponto ${v.ref}${v.sharedId ? ` • ${v.sharedId}` : ""}</span>
+                  <span class="text-slate-400 font-normal">UTM ${v.zona}</span>
+                </div>
+                <div class="text-slate-300 font-mono">Lon: ${v.lon_dms}</div>
+                <div class="text-slate-300 font-mono">Lat: ${v.lat_dms}</div>
+                <div class="text-slate-200 font-mono">X: ${v.x.toFixed(4)} | Y: ${v.y.toFixed(4)}</div>
+                <div class="text-slate-300 font-mono">Elevação: ${Number(v.base || 0).toFixed(4)} m</div>
+                <div class="text-amber-200 font-mono pt-0.5 border-t border-slate-800">
+                  P${v.ref} → P${prox}: ${v.distancia_m.toFixed(4)} m • Az ${v.azimute_dms}
+                </div>
+                ${v.obs ? `<div class="text-slate-400 italic">${v.obs}</div>` : ""}
+              </div>
+            `;
+          }).join("")
+        : `<p class="text-slate-500 text-[11px]">Sem vértices detalhados salvos.</p>`;
+
+      document.getElementById("drawer-content").innerHTML = `
+        <button type="button" onclick="abrirCertidaoUrbanistica(${p.id})" class="w-full bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold py-2.5 px-3 rounded-xl shadow flex items-center justify-center gap-2 text-xs transition">
+          📜 Gerar Certidão Urbanística
+        </button>
+
+        <button type="button" onclick="baixarTxtTerrenoAtual()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold py-2.5 px-3 rounded-xl shadow flex items-center justify-center gap-2 text-xs transition">
+          ⬇ Baixar Arquivo .TXT Completo do Lote
+        </button>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5">
+          <div class="text-[11px] uppercase text-slate-400 font-bold">Identificação</div>
+          <div><span class="text-slate-400">Referência / Matrícula:</span> <b class="text-white">${p.owner_or_ref || "-"}</b></div>
+          ${descricaoArea ? `<div class="text-slate-300 pt-1">${descricaoArea}</div>` : ""}
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+          <div class="text-[11px] uppercase text-amber-400 font-bold">Dimensões da Área</div>
+          <div class="grid grid-cols-2 gap-2">
+            <div class="bg-slate-900 p-2 rounded"><div class="text-[10px] text-slate-400">Área Total</div><div class="font-bold text-white">${p.area_m2 || `${calc.areaM2.toFixed(4)} m²`}</div></div>
+            <div class="bg-slate-900 p-2 rounded"><div class="text-[10px] text-slate-400">Perímetro</div><div class="font-bold text-white">${p.perimeter_m || `${calc.perimetroM.toFixed(4)} m`}</div></div>
+            <div class="bg-slate-900 p-2 rounded"><div class="text-[10px] text-slate-400">Testada / Frente</div><div class="font-bold text-white">${p.front_dim || "-"}</div></div>
+            <div class="bg-slate-900 p-2 rounded"><div class="text-[10px] text-slate-400">Profundidade</div><div class="font-bold text-white">${p.depth_dim || "-"}</div></div>
+          </div>
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5">
+          <div class="text-[11px] uppercase text-amber-400 font-bold">Normas e Afastamentos</div>
+          <div><span class="text-slate-400">Norma:</span> <span class="text-slate-100">${urb.norma || "-"}</span></div>
+          <div><span class="text-slate-400">TO / CA / Altura:</span> <span class="text-slate-100">${urb.to || "-"} • ${urb.ca || "-"} • ${urb.altura || "-"}</span></div>
+          <div><span class="text-slate-400">Afastamentos:</span> <span class="text-slate-100">Frente: ${urb.af_frente || "-"} | Fundo: ${urb.af_fundo || "-"} | Lat: ${urb.af_lat || "-"}</span></div>
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5">
+          <div class="text-[11px] uppercase text-amber-400 font-bold">Confrontações / Extremas / Ruas</div>
+          <div><span class="text-slate-400">Frente:</span> <span class="text-slate-100">${est.frente || "-"}</span></div>
+          <div><span class="text-slate-400">Fundo:</span> <span class="text-slate-100">${est.fundo || "-"}</span></div>
+          <div><span class="text-slate-400">Lateral Direita:</span> <span class="text-slate-100">${est.direita || "-"}</span></div>
+          <div><span class="text-slate-400">Lateral Esquerda:</span> <span class="text-slate-100">${est.esquerda || "-"}</span></div>
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-2">
+          <div class="text-[11px] uppercase text-amber-400 font-bold">Vértices, Elevações, Medidas e Azimutes</div>
+          <div class="space-y-1.5">${verticesHtml}</div>
+        </div>
+
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5">
+          <div class="text-[11px] uppercase text-amber-400 font-bold">Informações Complementares</div>
+          ${extrasHtml}
+        </div>
+
+        ${IS_ADMIN ? `
+          <div class="flex gap-2 pt-2">
+            <button type="button" onclick="editarTerreno(${p.id})" class="flex-1 bg-amber-400 text-slate-950 font-bold py-2 rounded-lg hover:bg-amber-300">Editar Área</button>
+            <button type="button" onclick="excluirTerreno(${p.id})" class="px-3 bg-red-950 border border-red-700 text-red-300 font-bold py-2 rounded-lg hover:bg-red-900">Excluir</button>
+          </div>
+        ` : ""}
+      `;
+    }
+
+    function fecharFichaTerreno() {
+      document.getElementById("parcel-drawer").classList.add("hidden");
+    }
+
+    function toggleBoxNovaCamada() {
+      document.getElementById("box-nova-camada").classList.toggle("hidden");
+    }
+
+    async function criarCamada() {
+      const name = document.getElementById("new-layer-name").value.trim();
+      if (!name) return alert("Informe o nome da camada.");
+      const res = await fetch("/api/geomapas/layers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          city_ibge: currentCityCode,
+          name,
+          color: document.getElementById("new-layer-color").value,
+          description: document.getElementById("new-layer-desc").value,
+          is_public: document.getElementById("new-layer-public").checked ? 1 : 0
+        })
+      });
+      if (res.ok) {
+        document.getElementById("new-layer-name").value = "";
+        document.getElementById("new-layer-desc").value = "";
+        toggleBoxNovaCamada();
+        await carregarCamadasETerrenos();
+      }
+    }
+
+    async function excluirCamada(layerId) {
+      if (!confirm("Excluir esta camada e todas as áreas vinculadas a ela?")) return;
+      const res = await fetch(`/api/geomapas/layers/${layerId}`, { method: "DELETE" });
+      if (res.ok) await carregarCamadasETerrenos();
+    }
+
+    function preencherSelectCamadas(selectedId = null) {
+      const sel = document.getElementById("p-layer");
+      sel.innerHTML = currentLayers.map(l =>
+        `<option value="${l.id}" ${selectedId === l.id ? "selected" : ""}>${l.name}</option>`
+      ).join("");
+    }
+
+    function adicionarLinhaCampoExtra(chave = "", valor = "") {
+      const cont = document.getElementById("extra-fields-container");
+      const row = document.createElement("div");
+      row.className = "flex gap-2 extra-row";
+      row.innerHTML = `
+        <input type="text" placeholder="Campo (ex.: Zoneamento)" value="${chave}" class="extra-key flex-1 bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+        <input type="text" placeholder="Valor (ex.: Residencial)" value="${valor}" class="extra-val flex-1 bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5" />
+        <button type="button" onclick="this.parentElement.remove()" class="px-2 text-red-400 font-bold">&times;</button>
+      `;
+      cont.appendChild(row);
+    }
+
+    let rascunhoExtraColetor = { curvatura: [], ruaPts: [], ruaCurvos: [] };
+
+    function renderizarTabelaVertices() {
+      const tbody = document.getElementById("vertices-tbody");
+      if (!tbody) return;
+      verticesList.forEach((v, idx) => { v.ref = idx + 1; });
+
+      tbody.innerHTML = verticesList.map((v, idx) => {
+        const distTxt = v.distancia_m ? `${Number(v.distancia_m).toFixed(4)} m` : "-";
+        const azTxt = v.azimute_dms || "-";
+        return `
+          <tr class="hover:bg-slate-900/70">
+            <td class="py-2 px-2 font-bold text-amber-300">P${v.ref}</td>
+            <td class="py-2 px-2 font-mono">${Number(v.lat).toFixed(6)}</td>
+            <td class="py-2 px-2 font-mono">${Number(v.lng).toFixed(6)}</td>
+            <td class="py-2 px-2 font-mono">${Number(v.base || 0).toFixed(4)}</td>
+            <td class="py-2 px-2 font-mono text-emerald-300">${distTxt}</td>
+            <td class="py-2 px-2 font-mono text-sky-300">${azTxt}</td>
+            <td class="py-2 px-2 text-center">
+              <button type="button" onclick="abrirModalVertice(${idx})" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded text-amber-300" title="Editar vértice">✎</button>
+            </td>
+            <td class="py-2 px-2 text-center">
+              <button type="button" onclick="apagarVertice(${idx})" class="px-2 py-1 bg-red-950 hover:bg-red-900 rounded text-red-300" title="Apagar vértice">🗑</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      atualizarGeometriaDosVertices();
+    }
+
+    function atualizarGeometriaDosVertices() {
+      if (verticesList.length >= 3) {
+        const calc = calcularDadosCompletosPoligono(verticesList, null, false);
+        verticesList = calc.vertices;
+        const ring = verticesList.map(v => [Number(v.lng), Number(v.lat)]);
+        ring.push([Number(verticesList[0].lng), Number(verticesList[0].lat)]);
+        pendingGeometry = { type: "Polygon", coordinates: [ring] };
+
+        if (calc.areaM2 && !document.getElementById("p-area").dataset.manual) {
+          document.getElementById("p-area").value = `${calc.areaM2.toFixed(4).replace(".", ",")} m²`;
+        }
+        if (calc.perimetroM && !document.getElementById("p-perim").dataset.manual) {
+          document.getElementById("p-perim").value = `${calc.perimetroM.toFixed(4).replace(".", ",")} m`;
+        }
+      }
+    }
+
+    function adicionarVerticeRapido() {
+      const center = map.getCenter();
+      const offset = verticesList.length * 0.00025;
+      verticesList.push({
+        ref: verticesList.length + 1,
+        lat: Number((center.lat + offset).toFixed(6)),
+        lng: Number((center.lng + offset).toFixed(6)),
+        sharedId: "PT-SHARED-" + (contadorPontoCompartilhado++),
+        base: 0,
+        height: 0,
+        top: 0,
+        obs: ""
+      });
+      renderizarTabelaVertices();
+      abrirModalVertice(verticesList.length - 1);
+    }
+
+    function apagarVertice(idx) {
+      verticesList.splice(idx, 1);
+      renderizarTabelaVertices();
+    }
+
+    function limparTodosVertices() {
+      if (!confirm("Remover todos os vértices desta área?")) return;
+      verticesList = [];
+      pendingGeometry = null;
+      renderizarTabelaVertices();
+    }
+
+    function abrirModalVertice(idx) {
+      editingVertexIndex = idx;
+      const v = verticesList[idx];
+      document.getElementById("modal-vertice-title").textContent = `Coordenadas do vértice ${idx + 1}`;
+      document.getElementById("v-lat-dec").value = v.lat;
+      document.getElementById("v-lng-dec").value = v.lng;
+      document.getElementById("v-base").value = v.base || 0;
+      document.getElementById("v-height").value = v.height || 0;
+      document.getElementById("v-obs").value = v.obs || "";
+      sincronizarGMSDoDecimal("lat");
+      sincronizarGMSDoDecimal("lng");
+      calcularTopoVertice();
+      document.getElementById("modal-vertice").classList.remove("hidden");
+    }
+
+    function fecharModalVertice() {
+      document.getElementById("modal-vertice").classList.add("hidden");
+      editingVertexIndex = null;
+    }
+
+    function limparModalVertice() {
+      document.getElementById("v-lat-deg").value = "";
+      document.getElementById("v-lat-min").value = "";
+      document.getElementById("v-lat-sec").value = "";
+      document.getElementById("v-lat-dec").value = "";
+      document.getElementById("v-lng-deg").value = "";
+      document.getElementById("v-lng-min").value = "";
+      document.getElementById("v-lng-sec").value = "";
+      document.getElementById("v-lng-dec").value = "";
+      document.getElementById("v-base").value = "0";
+      document.getElementById("v-height").value = "0";
+      document.getElementById("v-obs").value = "";
+      calcularTopoVertice();
+    }
+
+    function calcularTopoVertice() {
+      const base = parseFloat(document.getElementById("v-base").value) || 0;
+      const height = parseFloat(document.getElementById("v-height").value) || 0;
+      document.getElementById("v-top").value = `${(base + height).toFixed(4)} m`;
+    }
+
+    function sincronizarGMSDoDecimal(axis) {
+      const val = parseFloat(document.getElementById(`v-${axis}-dec`).value);
+      if (isNaN(val)) return;
+      const absVal = Math.abs(val);
+      const deg = Math.floor(absVal);
+      const remMin = (absVal - deg) * 60;
+      const min = Math.floor(remMin);
+      const sec = ((remMin - min) * 60).toFixed(4);
+
+      document.getElementById(`v-${axis}-deg`).value = deg;
+      document.getElementById(`v-${axis}-min`).value = min;
+      document.getElementById(`v-${axis}-sec`).value = sec;
+
+      if (axis === "lat") {
+        document.getElementById("v-lat-dir").value = val < 0 ? "S" : "N";
+      } else {
+        document.getElementById("v-lng-dir").value = val < 0 ? "W" : "E";
+      }
+    }
+
+    function sincronizarDecimalDoGMS() {
+      const latDeg = parseFloat(document.getElementById("v-lat-deg").value) || 0;
+      const latMin = parseFloat(document.getElementById("v-lat-min").value) || 0;
+      const latSec = parseFloat(document.getElementById("v-lat-sec").value) || 0;
+      const latDir = document.getElementById("v-lat-dir").value;
+      if (document.getElementById("v-lat-deg").value !== "" || document.getElementById("v-lat-min").value !== "" || document.getElementById("v-lat-sec").value !== "") {
+        let latDec = Math.abs(latDeg) + (Math.abs(latMin) / 60) + (Math.abs(latSec) / 3600);
+        if (latDir === "S") latDec = -latDec;
+        document.getElementById("v-lat-dec").value = latDec.toFixed(6);
+      }
+
+      const lngDeg = parseFloat(document.getElementById("v-lng-deg").value) || 0;
+      const lngMin = parseFloat(document.getElementById("v-lng-min").value) || 0;
+      const lngSec = parseFloat(document.getElementById("v-lng-sec").value) || 0;
+      const lngDir = document.getElementById("v-lng-dir").value;
+      if (document.getElementById("v-lng-deg").value !== "" || document.getElementById("v-lng-min").value !== "" || document.getElementById("v-lng-sec").value !== "") {
+        let lngDec = Math.abs(lngDeg) + (Math.abs(lngMin) / 60) + (Math.abs(lngSec) / 3600);
+        if (lngDir === "W") lngDec = -lngDec;
+        document.getElementById("v-lng-dec").value = lngDec.toFixed(6);
+      }
+    }
+
+    function confirmarVerticeModal() {
+      sincronizarDecimalDoGMS();
+      const lat = parseFloat(document.getElementById("v-lat-dec").value);
+      const lng = parseFloat(document.getElementById("v-lng-dec").value);
+      if (isNaN(lat) || isNaN(lng)) {
+        return alert("Informe uma Latitude e uma Longitude válidas.");
+      }
+      const base = parseFloat(document.getElementById("v-base").value) || 0;
+      const height = parseFloat(document.getElementById("v-height").value) || 0;
+      const obs = document.getElementById("v-obs").value.trim();
+
+      if (editingVertexIndex !== null && verticesList[editingVertexIndex]) {
+        verticesList[editingVertexIndex] = {
+          ...verticesList[editingVertexIndex],
+          lat, lng, base, height, top: base + height, obs
+        };
+      }
+      renderizarTabelaVertices();
+      fecharModalVertice();
+    }
+
+    function abrirModalNovoTerrenoPorCoordenadas() {
+      verticesList = [];
+      pendingGeometry = null;
+      abrirModalNovoTerreno(null, "", "");
+      document.getElementById("modal-parcel-subtitle").textContent = "Adicione ou edite cada vértice manualmente.";
+      adicionarVerticeRapido();
+    }
+
+    function abrirModalNovoTerreno(geometry, areaM2 = "", perimM = "", extraOpt = null) {
+      pendingGeometry = geometry;
+      rascunhoExtraColetor = {
+        curvatura: extraOpt?.curvos || [],
+        ruaPts: extraOpt?.ruaPts || [],
+        ruaCurvos: extraOpt?.ruaCurvos || []
+      };
+      document.getElementById("modal-parcel-title").textContent = "Cadastrar Área na Camada";
+      document.getElementById("p-id").value = "";
+      preencherSelectCamadas(extraOpt?.layerId || null);
+      document.getElementById("p-code").value = "";
+      document.getElementById("p-title").value = "";
+      document.getElementById("p-owner").value = "";
+      document.getElementById("p-area").value = areaM2;
+      document.getElementById("p-perim").value = perimM;
+      delete document.getElementById("p-area").dataset.manual;
+      delete document.getElementById("p-perim").dataset.manual;
+      document.getElementById("p-front-dim").value = "";
+      document.getElementById("p-depth-dim").value = "";
+      document.getElementById("p-est-frente").value = "";
+      document.getElementById("p-est-fundo").value = "";
+      document.getElementById("p-est-direita").value = "";
+      document.getElementById("p-est-esquerda").value = "";
+      document.getElementById("p-urb-norma").value = "";
+      document.getElementById("p-urb-uos").value = "";
+      document.getElementById("p-urb-to").value = "";
+      document.getElementById("p-urb-ca").value = "";
+      document.getElementById("p-urb-altura").value = "";
+      document.getElementById("p-urb-af-frente").value = "";
+      document.getElementById("p-urb-af-fundo").value = "";
+      document.getElementById("p-urb-af-lat").value = "";
+      document.getElementById("p-description").value = "";
+      document.getElementById("extra-fields-container").innerHTML = "";
+      adicionarLinhaCampoExtra("Zoneamento", "");
+      renderizarTabelaVertices();
+      document.getElementById("modal-parcel").classList.remove("hidden");
+    }
+
+    function editarTerreno(parcelId) {
+      const p = currentParcels.find(item => item.id === parcelId);
+      if (!p) return;
+      pendingGeometry = p.geometry;
+      document.getElementById("modal-parcel-title").textContent = `Editar Área ${p.code}`;
+      document.getElementById("p-id").value = p.id;
+      preencherSelectCamadas(p.layer_id);
+      document.getElementById("p-code").value = p.code || "";
+      document.getElementById("p-title").value = p.title || "";
+      document.getElementById("p-owner").value = p.owner_or_ref || "";
+      document.getElementById("p-area").value = p.area_m2 || "";
+      document.getElementById("p-perim").value = p.perimeter_m || "";
+      document.getElementById("p-area").dataset.manual = "1";
+      document.getElementById("p-perim").dataset.manual = "1";
+      document.getElementById("p-front-dim").value = p.front_dim || "";
+      document.getElementById("p-depth-dim").value = p.depth_dim || "";
+      const est = p.estremas || {};
+      document.getElementById("p-est-frente").value = est.frente || "";
+      document.getElementById("p-est-fundo").value = est.fundo || "";
+      document.getElementById("p-est-direita").value = est.direita || "";
+      document.getElementById("p-est-esquerda").value = est.esquerda || "";
+
+      const extras = p.extra_fields || {};
+      const urb = extras._urbanismo || {};
+      document.getElementById("p-urb-norma").value = urb.norma || "";
+      document.getElementById("p-urb-uos").value = urb.uos || "";
+      document.getElementById("p-urb-to").value = urb.to || "";
+      document.getElementById("p-urb-ca").value = urb.ca || "";
+      document.getElementById("p-urb-altura").value = urb.altura || "";
+      document.getElementById("p-urb-af-frente").value = urb.af_frente || "";
+      document.getElementById("p-urb-af-fundo").value = urb.af_fundo || "";
+      document.getElementById("p-urb-af-lat").value = urb.af_lat || "";
+
+      document.getElementById("p-description").value = extras._descricao_area || "";
+      verticesList = Array.isArray(extras._vertices) ? [...extras._vertices] : [];
+      rascunhoExtraColetor = {
+        curvatura: Array.isArray(extras._trechos_curvos) ? extras._trechos_curvos : [],
+        ruaPts: Array.isArray(extras._rua_calcada_pts) ? extras._rua_calcada_pts : [],
+        ruaCurvos: Array.isArray(extras._rua_calcada_curvos) ? extras._rua_calcada_curvos : []
+      };
+
+      const cont = document.getElementById("extra-fields-container");
+      cont.innerHTML = "";
+      Object.entries(extras).forEach(([k, v]) => {
+        if (!k.startsWith("_")) adicionarLinhaCampoExtra(k, v);
+      });
+      if (!cont.children.length) adicionarLinhaCampoExtra();
+      renderizarTabelaVertices();
+      document.getElementById("modal-parcel").classList.remove("hidden");
+    }
+
+    function fecharModalTerreno() {
+      document.getElementById("modal-parcel").classList.add("hidden");
+      drawnItems.clearLayers();
+    }
+
+    async function salvarTerreno() {
+      atualizarGeometriaDosVertices();
+      const code = document.getElementById("p-code").value.trim();
+      const title = document.getElementById("p-title").value.trim();
+      if (!code || !title || !pendingGeometry) {
+        return alert("Preencha o número/código, o endereço com número do lote e informe pelo menos 3 vértices ou colete o polígono no mapa.");
+      }
+
+      const extra_fields = {};
+      const descArea = document.getElementById("p-description").value.trim();
+      if (descArea) extra_fields._descricao_area = descArea;
+      if (verticesList.length) extra_fields._vertices = verticesList;
+      if (rascunhoExtraColetor.curvatura?.length) extra_fields._trechos_curvos = rascunhoExtraColetor.curvatura;
+      if (rascunhoExtraColetor.ruaPts?.length) {
+        extra_fields._rua_calcada_pts = rascunhoExtraColetor.ruaPts;
+        extra_fields._rua_calcada_curvos = rascunhoExtraColetor.ruaCurvos || [];
+      }
+
+      extra_fields._urbanismo = {
+        norma: document.getElementById("p-urb-norma")?.value.trim() || "",
+        uos: document.getElementById("p-urb-uos")?.value.trim() || "",
+        to: document.getElementById("p-urb-to")?.value.trim() || "",
+        ca: document.getElementById("p-urb-ca")?.value.trim() || "",
+        altura: document.getElementById("p-urb-altura")?.value.trim() || "",
+        af_frente: document.getElementById("p-urb-af-frente")?.value.trim() || "",
+        af_fundo: document.getElementById("p-urb-af-fundo")?.value.trim() || "",
+        af_lat: document.getElementById("p-urb-af-lat")?.value.trim() || ""
+      };
+
+      document.querySelectorAll("#extra-fields-container .extra-row").forEach(row => {
+        const k = row.querySelector(".extra-key").value.trim();
+        const v = row.querySelector(".extra-val").value.trim();
+        if (k) extra_fields[k] = v;
+      });
+
+      const payload = {
+        id: document.getElementById("p-id").value || null,
+        city_ibge: currentCityCode,
+        layer_id: document.getElementById("p-layer").value,
+        code,
+        title,
+        owner_or_ref: document.getElementById("p-owner").value,
+        area_m2: document.getElementById("p-area").value,
+        perimeter_m: document.getElementById("p-perim").value,
+        front_dim: document.getElementById("p-front-dim").value,
+        depth_dim: document.getElementById("p-depth-dim").value,
+        estremas: {
+          frente: document.getElementById("p-est-frente").value,
+          fundo: document.getElementById("p-est-fundo").value,
+          direita: document.getElementById("p-est-direita").value,
+          esquerda: document.getElementById("p-est-esquerda").value
+        },
+        extra_fields,
+        geometry: pendingGeometry
+      };
+
+      const res = await fetch("/api/geomapas/parcels", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) {
+        fecharModalTerreno();
+        fecharFichaTerreno();
+        await carregarCamadasETerrenos();
+      }
+    }
+
+    async function excluirTerreno(parcelId) {
+      if (!confirm("Deseja realmente excluir esta área do GEOMapas?")) return;
+      const res = await fetch(`/api/geomapas/parcels/${parcelId}`, { method: "DELETE" });
+      if (res.ok) {
+        if (activeDrawerParcel && activeDrawerParcel.id === parcelId) activeDrawerParcel = null;
+        if (coletorLoteSelecionadoId === parcelId) coletorLoteSelecionadoId = null;
+        fecharFichaTerreno();
+        await carregarCamadasETerrenos();
+      }
+    }
+
+    function abrirModalCidade() {
+      document.getElementById("modal-city").classList.remove("hidden");
+    }
+
+    async function salvarNovaCidade() {
+      const payload = {
+        ibge_code: document.getElementById("c-ibge").value,
+        name: document.getElementById("c-name").value,
+        uf: document.getElementById("c-uf").value,
+        center_lat: parseFloat(document.getElementById("c-lat").value),
+        center_lng: parseFloat(document.getElementById("c-lng").value)
+      };
+      const res = await fetch("/api/geomapas/cities", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (res.ok) location.reload();
+      else alert("Verifique o código IBGE (7 dígitos) e as coordenadas.");
+    }
+
+    if (CITIES.length) {
+      selecionarCidade(CITIES[0].ibge_code);
+    }
+  </script>
+
+  {% if caso and caso.contract_pdf_url %}
+  <div class="mt-3 p-3 rounded-xl bg-emerald-950/50 border border-emerald-700/60 flex items-center justify-between gap-3">
+    <div class="text-xs text-emerald-200 font-semibold">Contrato de Prestação de Serviços (PDF)</div>
+    <a href="{{ caso.contract_pdf_url }}" download class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-extrabold text-xs hover:bg-emerald-400">
+      Baixar Contrato PDF
+    </a>
+  </div>
+  {% endif %}
+</body>
+</html>
